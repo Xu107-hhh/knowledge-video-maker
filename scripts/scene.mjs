@@ -120,6 +120,7 @@ ${camera ? cameraTimeline(node, camera, cues) : ""}</template>\n`;
 export function sceneHtml(scene, byline) {
   const h = escapeHtml;
   const { type, items = [] } = scene.visual;
+  const hero = scene.visual.layout === "hero";
   const node = `shot-${scene.id}`;
   if (scene.subtitles || scene.visual.camera || scene.visual.layout === "portrait") return timedMotionScene(scene, byline, node);
   if (type === "motion") {
@@ -209,11 +210,20 @@ export function sceneHtml(scene, byline) {
     .track { height:18px; background:var(--pale); margin-top:8px; }
     .fill { background:var(--accent); height:100%; transform-origin:left; animation:measure-${scene.id} .8s ease-out var(--beat) both; }
     @keyframes measure-${scene.id} { from { transform:scaleX(0) } to { transform:scaleX(1) } }
+    .hero .illustration { flex:0 1 760px; min-height:440px; height:auto; margin:0 0 26px; }
+    .hero .diagram { grid-auto-flow:column; grid-auto-columns:1fr; gap:14px; }
+    .hero .diagram-row { display:flex; }
+    .hero .cell { flex:1; padding:14px 18px; border-left-width:5px; }
+    .hero .row-title { font-size:38px; }
+    .hero .detail { display:none; }
+    .hero.steps .cell { margin-left:0; }
+    .hero.compare .cell { padding:14px 18px; }
+    .hero .caption { margin-top:24px; }
     .caption { font-size:41px; line-height:1.48; margin:40px 0 0; max-width:810px; overflow-wrap:anywhere; }
     .credit { position:absolute; bottom:172px; left:108px; right:132px; font-size:28px; color:${theme.accent}; }
   </style>
   <div id="root" data-composition-id="${node}" data-no-timeline data-width="1080" data-height="1920">
-    <main class="sheet ${type}">
+    <main class="sheet ${type}${hero ? " hero" : ""}">
       <h1 class="heading">${h(scene.headline)}</h1><div class="rule"></div>
       ${visual}
       <p class="caption">${h(scene.caption)}</p>

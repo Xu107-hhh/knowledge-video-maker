@@ -91,7 +91,10 @@ function validate(project, film) {
     if (scene.subtitles != null) normalizeSubtitles(scene, duration);
     if (visual?.camera != null) normalizeCamera(visual, duration, issue);
     if (visual?.layout != null) {
-      requireValue(visual.type === "motion" && visual.layout === "portrait", issue("visual.layout 仅支持动态镜头的 portrait 竖屏版式。"));
+      const portrait = visual?.type === "motion" && visual.layout === "portrait";
+      const hero = ["steps", "compare"].includes(visual?.type) && visual.layout === "hero";
+      requireValue(portrait || hero, issue("visual.layout 只支持动态镜头的 portrait，或带示意图的 steps、compare 镜头的 hero。"));
+      if (hero) requireValue(text(visual.image), issue("hero 大图版式需要工程内的示意图 image。"));
     }
     if (visual?.type === "motion") {
       requireValue(text(visual.video) && (visual.label == null || typeof visual.label === "string"), issue("动态镜头需要工程内视频路径 video，可选短标注 label。"));
