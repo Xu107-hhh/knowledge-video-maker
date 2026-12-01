@@ -130,8 +130,8 @@ export function sceneHtml(scene, byline) {
     #root { position:absolute; inset:0; background:#111e2d; color:#f4efe1; font-family:"Microsoft YaHei","Noto Sans CJK SC",sans-serif; }
     .title { position:absolute; top:210px; left:88px; right:95px; margin:0; font-size:${Array.from(scene.headline).length > 17 ? 71 : 85}px; line-height:1.17; letter-spacing:-.035em; text-wrap:balance; }
     .picture { position:absolute; left:40px; top:440px; width:1000px; height:978px; object-fit:contain; }
-    .label { position:absolute; left:88px; right:96px; top:1415px; margin:0; color:#b1ddcf; font-size:32px; line-height:1.35; }
-    .caption { position:absolute; left:88px; right:96px; top:${label ? 1484 : 1440}px; margin:0; font-size:46px; line-height:1.45; }
+    .label { position:absolute; left:88px; right:96px; top:1415px; margin:0; color:#b1ddcf; font-size:36px; line-height:1.35; }
+    .caption { position:absolute; left:88px; right:96px; top:${label ? 1484 : 1440}px; margin:0; font-size:48px; line-height:1.45; }
     .credit { position:absolute; left:88px; bottom:151px; color:#afc0c2; font-size:27px; }
   </style>
   <div id="root" data-composition-id="${node}" data-no-timeline data-width="1080" data-height="1920">
@@ -186,12 +186,12 @@ export function sceneHtml(scene, byline) {
     .sheet > * { flex:none; }
     .heading { font-size:${Array.from(scene.headline).length > 17 ? 72 : 90}px; letter-spacing:-.04em; line-height:1.2; font-weight:900; margin:0; overflow-wrap:anywhere; text-wrap:balance; }
     .rule { height:9px; width:84px; background:var(--accent); margin:28px 0; }
-    .illustration { display:block; width:100%; height:280px; object-fit:contain; object-position:center; margin:0 0 24px }
+    .illustration { display:block; width:100%; flex:0 1 280px; min-height:170px; height:auto; object-fit:contain; object-position:center; margin:0 0 24px }
     .figure-stage { position:relative; flex:0 1 760px; min-height:400px; }
     .figure-state { position:absolute; inset:0; margin:0; }
     .figure-state img { display:block; width:100%; height:100%; object-fit:contain; }
-    .figure-stage.labeled img { height:calc(100% - 78px); }
-    .figure-state figcaption { position:absolute; bottom:0; width:100%; font-size:34px; line-height:1.15; color:var(--accent); text-wrap:balance; }
+    .figure-stage.labeled img { height:calc(100% - 86px); }
+    .figure-state figcaption { position:absolute; bottom:0; width:100%; font-size:40px; line-height:1.15; color:var(--accent); text-wrap:balance; }
     .diagram { display:grid; gap:18px; }
     .diagram-row { position:relative; }
     .cell { position:relative; padding:18px 22px; border-left:6px solid var(--accent); background:var(--pale); }
@@ -204,9 +204,9 @@ export function sceneHtml(scene, byline) {
     .row-title { display:flex; justify-content:space-between; align-items:baseline; gap:12px; font-size:44px; line-height:1.28; }
     .row-title strong { min-width:0; overflow-wrap:anywhere; }
     .row-title b { color:var(--accent); font-size:50px; line-height:1; font-weight:700; font-variant-numeric:tabular-nums; }
-    .detail { font-size:34px; line-height:1.38; margin-top:6px; overflow-wrap:anywhere; }
+    .detail { font-size:40px; line-height:1.38; margin-top:6px; overflow-wrap:anywhere; }
     .bars .cell { border:0; padding:8px 0; background:transparent; }
-    .scale { display:flex; justify-content:space-between; font-size:30px; font-variant-numeric:tabular-nums; padding-bottom:6px; border-bottom:2px solid var(--pale); margin-bottom:12px; }
+    .scale { display:flex; justify-content:space-between; font-size:34px; font-variant-numeric:tabular-nums; padding-bottom:6px; border-bottom:2px solid var(--pale); margin-bottom:12px; }
     .track { height:18px; background:var(--pale); margin-top:8px; }
     .fill { background:var(--accent); height:100%; transform-origin:left; animation:measure-${scene.id} .8s ease-out var(--beat) both; }
     @keyframes measure-${scene.id} { from { transform:scaleX(0) } to { transform:scaleX(1) } }
@@ -219,7 +219,7 @@ export function sceneHtml(scene, byline) {
     .hero.steps .cell { margin-left:0; }
     .hero.compare .cell { padding:14px 18px; }
     .hero .caption { margin-top:24px; }
-    .caption { font-size:41px; line-height:1.48; margin:40px 0 0; max-width:810px; overflow-wrap:anywhere; }
+    .caption { font-size:48px; line-height:1.45; margin:36px 0 0; max-width:840px; overflow-wrap:anywhere; }
     .credit { position:absolute; bottom:172px; left:108px; right:132px; font-size:28px; color:${theme.accent}; }
   </style>
   <div id="root" data-composition-id="${node}" data-no-timeline data-width="1080" data-height="1920">
