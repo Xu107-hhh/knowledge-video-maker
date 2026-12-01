@@ -63,6 +63,11 @@ async function run() {
     const deliver = path.join(out, mode + ".mp4");
     renameSync(generated, deliver);
     console.log(deliver);
+    // The cover is the opening shot; a failure here must not fail the finished film.
+    const cover = path.join(out, "cover.png");
+    const still = spawnSync("ffmpeg", ["-y","-v","error","-nostdin","-ss","0.5","-i",deliver,"-frames:v","1","-update","1",cover], { env, encoding:"utf8", windowsHide:true });
+    if (still.error || still.status !== 0 || !existsSync(cover)) console.error("封面截取失败，成片不受影响：" + (still.stderr?.trim() || still.error?.message || "未知原因") + "。可运行 ffmpeg -ss 0.5 -i " + mode + ".mp4 -frames:v 1 cover.png 手动截取。");
+    else console.log(cover);
   } finally {
     lock.close();
   }

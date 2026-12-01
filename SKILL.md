@@ -34,7 +34,7 @@ node ./scripts/film.mjs "D:\创作\本期" preview
 node ./scripts/film.mjs "D:\创作\本期" full
 ```
 
-按用户选择运行对应命令并等到退出。生成失败时读取错误、修复并重试，避免把旧版视频当作本次结果。打开工程内的 `SOURCES.md` 核对镜头和资料。核对输出媒体的时长、竖屏分辨率，抽看开头、机制变化前后、结尾及新改的镜头，检查中文可读性和结论。使用音乐时检查音轨。交付当前模式的 `out/preview.mp4` 或 `out/full.mp4`、`film.json` 和 `SOURCES.md` 的真实本地链接。项目根的 `index.html` 和 `compositions/` 是可继续编辑的 HyperFrames 工程。
+按用户选择运行对应命令并等到退出。生成失败时读取错误、修复并重试，避免把旧版视频当作本次结果。打开工程内的 `SOURCES.md` 核对镜头和资料。核对输出媒体的时长、竖屏分辨率，抽看开头、机制变化前后、结尾及新改的镜头，检查中文可读性和结论。使用音乐时检查音轨。交付当前模式的 `out/preview.mp4` 或 `out/full.mp4`、同一次导出的封面 `out/cover.png`、`film.json` 和 `SOURCES.md` 的真实本地链接。封面取自成片第 0.5 秒，所以开头镜的标题要单独当封面也读得懂。再按 [发布文案](references/film-format.md#发布文案) 写一份 `发布文案.md`，里面的说法只能来自 `SOURCES.md`。项目根的 `index.html` 和 `compositions/` 是可继续编辑的 HyperFrames 工程。
 
 ## 有声机制讲解
 
