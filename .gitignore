@@ -1,0 +1,12 @@
+# 依赖和渲染产物出现在买家的工程目录里，不进仓库
+node_modules/
+out/
+.hyperframes/
+.knowledge-video/
+.thumbnails/
+*.tmp
+
+# 系统和工具自动生成的目录
+.mimosa/
+.DS_Store
+Thumbs.db
