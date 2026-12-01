@@ -246,5 +246,7 @@ export function prepareProject(project, mode) {
     }
   }
   if (JSON.stringify(previous) !== JSON.stringify(next)) atomicWrite(manifestPath, JSON.stringify(next, null, 2) + "\n");
-  return { seconds, files: [...files.keys()], changes: writes, previewEntry };
+  // The cover is the opening shot after all of its rows have arrived.
+  const coverAt = Math.min(Math.max(0.5, film.scenes[0].seconds - 0.3), seconds);
+  return { seconds, coverAt, files: [...files.keys()], changes: writes, previewEntry };
 }
