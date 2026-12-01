@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 780 290" role="img">
+  <title>两次浏览的停留时间在同一时间尺上的长度</title>
+  <defs><pattern id="grain" width="8" height="8" patternUnits="userSpaceOnUse"><circle cx="2" cy="3" r=".9" fill="#aabdad" opacity=".22"/></pattern>
+    <linearGradient id="ground" x2="1" y2="1"><stop stop-color="#152c35"/><stop offset="1" stop-color="#345351"/></linearGradient>
+    
+  <g id="bud"><path d="M6 23C-7 8 1-15 23-19c19-4 36 4 37 21 1 14-7 21-21 23l-4 38c-1 9-16 9-16 0l2-36z" fill="#fcf7dd" stroke="#20353e" stroke-width="3"/><ellipse cx="41" cy="-1" rx="10" ry="7" fill="#465b62"/><path d="m25 53 6-24" fill="none" stroke="#b9c5b8" stroke-width="3" stroke-linecap="round"/></g>
+  <g id="loaf"><path d="M-38 15c-7-18 7-41 24-48 23-11 53-2 63 13 5 8 10 21 6 28-17 15-63 26-93 7z" fill="#e8a858" stroke="#69452f" stroke-width="3"/><path d="m-13-21-8 22m30-28L1-4m32-20-8 19" stroke="#fff0bd" fill="none" stroke-width="7" stroke-linecap="round"/></g>
+  </defs>
+  <rect width="780" height="290" rx="26" fill="url(#ground)"/><rect width="780" height="290" rx="26" fill="url(#grain)"/>
+  <g stroke="#77968a" opacity=".38"><path d="M233 45v193m64-193v193m64-193v193m64-193v193m64-193v193m64-193v193m64-193v193m64-193v193"/></g>
+  <circle cx="126" cy="92" r="49" fill="#eab987"/><use xlink:href="#bud" transform="translate(112 79) rotate(-14) scale(.63)"/>
+  <circle cx="126" cy="205" r="43" fill="#c6d8ac"/><use xlink:href="#loaf" transform="translate(122 206) scale(.62)"/>
+  <g stroke-width="14" stroke-linecap="round"><path d="M234 93h448" stroke="#f3ad76"/><path d="M234 202h128" stroke="#9ec9aa"/></g>
+  <g fill="#fcf7df"><circle cx="234" cy="93" r="8"/><circle cx="682" cy="93" r="10"/><circle cx="234" cy="202" r="8"/><circle cx="362" cy="202" r="10"/></g>
+</svg>

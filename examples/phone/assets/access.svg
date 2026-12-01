@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 780 290" role="img">
+  <title>用于核对访问记录的麦克风与时间线</title>
+  <defs><pattern id="grain" width="8" height="8" patternUnits="userSpaceOnUse"><circle cx="2" cy="3" r=".9" fill="#aabdad" opacity=".22"/></pattern>
+    <linearGradient id="ground" x2="1" y2="1"><stop stop-color="#152c35"/><stop offset="1" stop-color="#345351"/></linearGradient>
+    
+  <g id="bud"><path d="M6 23C-7 8 1-15 23-19c19-4 36 4 37 21 1 14-7 21-21 23l-4 38c-1 9-16 9-16 0l2-36z" fill="#fcf7dd" stroke="#20353e" stroke-width="3"/><ellipse cx="41" cy="-1" rx="10" ry="7" fill="#465b62"/><path d="m25 53 6-24" fill="none" stroke="#b9c5b8" stroke-width="3" stroke-linecap="round"/></g>
+  <g id="loaf"><path d="M-38 15c-7-18 7-41 24-48 23-11 53-2 63 13 5 8 10 21 6 28-17 15-63 26-93 7z" fill="#e8a858" stroke="#69452f" stroke-width="3"/><path d="m-13-21-8 22m30-28L1-4m32-20-8 19" stroke="#fff0bd" fill="none" stroke-width="7" stroke-linecap="round"/></g>
+  </defs>
+  <rect width="780" height="290" rx="26" fill="url(#ground)"/><rect width="780" height="290" rx="26" fill="url(#grain)"/>
+  <circle cx="194" cy="141" r="103" fill="#213d45" stroke="#5b7b73" stroke-width="2"/>
+  <circle cx="194" cy="141" r="81" fill="none" stroke="#537468" stroke-width="2" stroke-dasharray="3 11"/>
+  <rect x="169" y="77" width="50" height="88" rx="25" fill="#e8c39a"/><path d="M154 139a40 40 0 0 0 80 0m-40 41v25m-22 0h44" stroke="#f0e8c6" stroke-width="7" fill="none" stroke-linecap="round"/>
+  <rect x="372" y="41" width="326" height="210" rx="17" fill="#e4e9d8"/><rect x="397" y="63" width="150" height="9" rx="4" fill="#596d68"/>
+  <path d="M417 100v103" stroke="#769e8a" stroke-width="3"/><g fill="#477a67"><circle cx="417" cy="107" r="8"/><circle cx="417" cy="151" r="8"/><circle cx="417" cy="196" r="8"/></g>
+  <g stroke-linecap="round" stroke-width="6" stroke="#91a599"><path d="M445 106h111m-111 45h171m-171 45h90"/></g>
+</svg>

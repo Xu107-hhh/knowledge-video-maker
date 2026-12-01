@@ -1,0 +1,136 @@
+{
+  "title": "它在听吗？",
+  "byline": "江海阔 · 知识视频制作示例",
+  "sources": [
+    {
+      "id": "douyin",
+      "title": "抖音算法及模型备案公示说明",
+      "url": "https://lf3-cdn-tos.draftstatic.com/obj/ies-hotsoon-draft/douyin_agreement/70c3d13a-73cf-403a-8ecf-a16f70887c21.html",
+      "locator": "第 1.1.1、1.1.2 节。历史观看时长等行为被用于预估互动概率，候选内容经过排序与打散。影片中的人物、时长、计分公式和分值均为教学示意。"
+    },
+    {
+      "id": "apple",
+      "title": "Apple 支持 · 关于 App 隐私报告",
+      "url": "https://support.apple.com/zh-cn/102188",
+      "locator": "“打开 App 隐私报告”及“数据与传感器访问”。iOS 15.2 起提供，开启后开始收集，可查看过去七天内的麦克风等传感器访问记录。"
+    }
+  ],
+  "scenes": [
+    {
+      "id": "coincidence",
+      "seconds": 7,
+      "headline": "刚聊完耳机，就刷到了？",
+      "caption": "情景示意。午饭时你随口提了一句，掏出手机，下一条居然是耳机测评。",
+      "sourceIds": [],
+      "visual": {
+        "image": "assets/lunch.svg",
+        "type": "compare",
+        "items": [
+          {"label": "12:28", "detail": "你说“想换副耳机”"},
+          {"label": "12:31", "detail": "信息流里出现降噪耳机测评"}
+        ]
+      }
+    },
+    {
+      "id": "rewind",
+      "seconds": 8,
+      "headline": "昨晚，手指已经停过一次",
+      "caption": "回到你开口之前。昨晚刷过的两条视频，你停留的时间不同。",
+      "sourceIds": [],
+      "visual": {
+        "image": "assets/watch.svg",
+        "type": "steps",
+        "items": [
+          {"label": "耳机拆箱", "detail": "停留 7 秒"},
+          {"label": "面包出炉", "detail": "停留 2 秒"}
+        ]
+      }
+    },
+    {
+      "id": "signals",
+      "seconds": 8,
+      "headline": "这几秒，能进推荐模型",
+      "caption": "抖音的算法公示列出了观看时长、点赞等信号。模型用它们估计你会和哪些内容互动。",
+      "sourceIds": ["douyin"],
+      "visual": {
+        "type": "steps",
+        "items": [
+          {"label": "行为", "detail": "看了多久、有没有点赞"},
+          {"label": "预测", "detail": "你可能和哪条视频互动"},
+          {"label": "推荐", "detail": "给候选内容排序、打散"}
+        ]
+      }
+    },
+    {
+      "id": "toy-rule",
+      "seconds": 7,
+      "headline": "自己当一次排序员",
+      "caption": "做个小实验。两条候选视频各有 50 分，昨晚看同类视频的每一秒，再加 2 分。",
+      "sourceIds": [],
+      "visual": {
+        "type": "steps",
+        "items": [
+          {"label": "起点相同", "detail": "耳机 50 分 · 面包 50 分"},
+          {"label": "看谁先出现", "detail": "按总分从高到低排列"}
+        ]
+      }
+    },
+    {
+      "id": "rank-first",
+      "seconds": 9,
+      "headline": "耳机先出现了",
+      "caption": "教学模拟中，耳机拿到 14 分加分，面包只加 4 分。排序时，耳机排在前面。",
+      "sourceIds": [],
+      "visual": {
+        "type": "bars",
+        "items": [
+          {"label": "耳机", "value": 64, "detail": "50 + 7 × 2 = 64 分"},
+          {"label": "面包", "value": 54, "detail": "50 + 2 × 2 = 54 分"}
+        ]
+      }
+    },
+    {
+      "id": "change-one",
+      "seconds": 8,
+      "headline": "换个手势，谁排第一？",
+      "caption": "把耳机的停留缩到 1 秒，面包仍看 2 秒。同一套模拟规则，顺序翻转。",
+      "sourceIds": [],
+      "visual": {
+        "type": "bars",
+        "items": [
+          {"label": "面包", "value": 54, "detail": "仍是 54 分"},
+          {"label": "耳机", "value": 52, "detail": "50 + 1 × 2 = 52 分"}
+        ]
+      }
+    },
+    {
+      "id": "inference",
+      "seconds": 8,
+      "headline": "耳机出现，有另一条线索",
+      "caption": "刚才的排序只用了观看记录。真实系统还会综合更多信号，一条推荐留下了多种可能。",
+      "sourceIds": ["douyin"],
+      "visual": {
+        "type": "compare",
+        "items": [
+          {"label": "能看到的", "detail": "聊天之后出现了耳机视频"},
+          {"label": "还要查的", "detail": "当时有谁访问过麦克风？"}
+        ]
+      }
+    },
+    {
+      "id": "check-access",
+      "seconds": 10,
+      "headline": "去查麦克风的访问记录",
+      "caption": "iPhone 开启 App 隐私报告后，可查看近 7 天的访问记录。再遇到巧合，就有时间线可以核对。",
+      "sourceIds": ["apple"],
+      "visual": {
+        "image": "assets/access.svg",
+        "type": "steps",
+        "items": [
+          {"label": "先开启记录", "detail": "设置 → 隐私与安全性 → App 隐私报告"},
+          {"label": "再核对时间", "detail": "在数据与传感器访问中查看麦克风"}
+        ]
+      }
+    }
+  ]
+}
