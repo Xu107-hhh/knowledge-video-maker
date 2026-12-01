@@ -5,7 +5,7 @@ description: 把选题、文章或讲稿制作成带出处的中文竖屏知识�
 
 # 爆款风格 AI 知识视频一键成片 Skill
 
-在用户的工作目录建本期工程。把选题或资料转化为 `film.json`、运行随包脚本、检查并交付实际文件。首版使用 Windows、Codex、Node.js 22 及以上和完整 FFmpeg。首次使用需要 npm 联网取得固定版本的 HyperFrames 及其渲染依赖。模型使用买家已有的 Codex 环境。首次安装或排查编码器时见 [首次使用](首次使用.md)。
+在用户的工作目录建本期工程。把选题或资料转化为 `film.json`、运行随包脚本、检查并交付实际文件。首版使用 Windows、Codex、Node.js 22 及以上和完整 FFmpeg。首次使用需要 npm 联网取得固定版本的 HyperFrames 及其渲染依赖。模型使用买家已有的 Codex 环境。首次安装或排查编码器时见 [首次使用](first-run.md)。
 
 ## 接单
 
