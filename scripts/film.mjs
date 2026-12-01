@@ -47,14 +47,14 @@ async function run() {
     const args = [cli, "exec", "--yes", "--prefer-offline", "--package=hyperframes@0.9.96", "--",
       "hyperframes", "render", ".", "--fps", "30", "--quality", "standard", "--workers", "2", "--output", partial];
     if (previewEntry) args.push("--composition", previewEntry);
-    else if (mode === "preview") args.push("--start", "0", "--end", "15");
+    else if (mode === "preview") args.push("--start", "0", "--end", String(Math.min(15, seconds)));
     const env = { ...mediaEnvironment(), HYPERFRAMES_PLUGIN_CWD: project, HYPERFRAMES_NO_UPDATE_CHECK: "1" };
     if (process.platform === "win32") {
       // Windows Chrome commonly lacks the headless BeginFrame transport.
       // Its supported screenshot transport avoids probing every render chunk.
       env.PRODUCER_FORCE_SCREENSHOT ??= "true";
     }
-    console.log("已准备可编辑工程，更新 " + changes + " 个文件。正在渲染 " + (mode === "preview" ? 15 : seconds) + " 秒。");
+    console.log("已准备可编辑工程，更新 " + changes + " 个文件。正在渲染 " + (mode === "preview" ? Math.min(15, seconds) : seconds) + " 秒。");
     const job = spawnSync(process.execPath, args, { cwd: os.homedir(), env, stdio: "inherit", windowsHide: true });
     if (job.error) throw job.error;
     const generated = path.join(project, partial);

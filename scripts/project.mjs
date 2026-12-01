@@ -127,7 +127,7 @@ function validate(project, film) {
       if (visual.type === "bars") requireValue(Number.isFinite(item.value) && item.value >= 0, issue("条形图 value 必须为非负有限数值。"));
     }
   }
-  requireValue(frames >= 60 * 30 && frames <= 90 * 30, "完整分镜时长须在 60–90 秒内，当前为 " + (frames / 30) + " 秒。");
+  requireValue(frames >= 15 * 30 && frames <= 90 * 30, "分镜时长须在 15–90 秒内，当前为 " + (frames / 30) + " 秒。");
   for (const key of ["music", "narration"]) {
     if (film[key] == null) continue;
     requireValue(text(film[key]), key + " 应为工程内音频文件的相对路径。");
@@ -234,7 +234,7 @@ export function prepareProject(project, mode) {
     const saved = lstatSync(target, { throwIfNoEntry: false });
     // A buyer's custom root or occupied filename continues through the range renderer.
     if (!saved || (saved.isFile() && previous[name] && sha(readFileSync(target)) === previous[name])) {
-      const contents = indexHtml(film, 15);
+      const contents = indexHtml(film, Math.min(15, seconds));
       const hash = sha(contents);
       if (!saved || hash !== previous[name]) {
         if (saved) atomicWrite(target, contents);

@@ -6,7 +6,7 @@
 | --- | --- |
 | `title`、`byline` | 本期标题、创作者署名。使用买家提供的署名。 |
 | `sources` | 每个来源含稳定的 `id`、`title`、`url` 和 `locator`。公开原文用 https 链接，用户自有资料用工程内相对路径。定位写章节、页码或表行，以及它支持的具体判断。 |
-| `scenes` | 每镜含 `id`、`seconds`、`headline`、`caption`、`sourceIds` 和 `visual`。镜头 ID 用英文小写和连字符，后续改稿沿用。时长相加为 60–90 秒；开头 15 秒应构成可独立观看的样片。 |
+| `scenes` | 每镜含 `id`、`seconds`、`headline`、`caption`、`sourceIds` 和 `visual`。镜头 ID 用英文小写和连字符，后续改稿沿用。时长相加为 15–90 秒，默认按 60–90 秒编排；开头 15 秒应构成可独立观看的样片，不足 15 秒的短片样片即全片。 |
 | `sourceIds` | 引用本期来源 ID 的数组。情景设定、自编算例可用空数组，并在字幕说明。 |
 | `visual` | 卡片或图表使用 `type` 和 `items`。每项有短 `label` 和可选 `detail`。`steps` 展示因果步骤，`compare` 对照两种情形。`bars` 的 `value` 填同单位非负数，刻度根据本镜最大值计算；请在标签或详情写出单位。 |
 | `music` | 可选。工程目录内音频的相对路径，保留权利人给出的署名和使用条件。 |
