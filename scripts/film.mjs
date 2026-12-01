@@ -6,7 +6,7 @@ import { createServer } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { prepareProject } from "./project.mjs";
-import { mediaEnvironment } from "./media-env.mjs";
+import { mediaEnvironment, requireFfmpeg } from "./media-env.mjs";
 
 function npmCli() {
   const nodeDir = path.dirname(process.execPath);
@@ -40,6 +40,8 @@ async function run() {
   const cli = npmCli();
   const lock = await projectLock(project);
   try {
+    const env = { ...mediaEnvironment(), HYPERFRAMES_PLUGIN_CWD: project, HYPERFRAMES_NO_UPDATE_CHECK: "1" };
+    requireFfmpeg(env);
     const { seconds, changes, previewEntry } = prepareProject(project, mode);
     const out = path.join(project, "out");
     mkdirSync(out, { recursive: true });
@@ -48,7 +50,6 @@ async function run() {
       "hyperframes", "render", ".", "--fps", "30", "--quality", "standard", "--workers", "2", "--output", partial];
     if (previewEntry) args.push("--composition", previewEntry);
     else if (mode === "preview") args.push("--start", "0", "--end", String(Math.min(15, seconds)));
-    const env = { ...mediaEnvironment(), HYPERFRAMES_PLUGIN_CWD: project, HYPERFRAMES_NO_UPDATE_CHECK: "1" };
     if (process.platform === "win32") {
       // Windows Chrome commonly lacks the headless BeginFrame transport.
       // Its supported screenshot transport avoids probing every render chunk.
