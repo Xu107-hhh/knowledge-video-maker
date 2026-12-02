@@ -8,5 +8,7 @@ out/
 
 # 系统和工具自动生成的目录
 .mimosa/
+.v2c/
+.video_agent/
 .DS_Store
 Thumbs.db

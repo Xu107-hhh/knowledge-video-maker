@@ -12,6 +12,121 @@ function barScale(items) {
     .find(bound => Number.isFinite(bound) && bound >= largest) ?? largest;
 }
 
+// 全片主题。paper 是浅色纸面，night 是深色夜景；示意图用主题变量取色后两套通用。
+const LOOKS = {
+  paper: {
+    steps:   { paper: "#f1f4ed", ink: "#173a34", accent: "#00715a", pale: "#d2e6d5", muted: "#5c6b66", card: "#ffffff", rgb: "0,113,90" },
+    bars:    { paper: "#142e48", ink: "#f5f5e9", accent: "#f5ad60", pale: "#36516b", muted: "#9db4c8", card: "#1d3a57", rgb: "245,173,96" },
+    compare: { paper: "#f7eee2", ink: "#402820", accent: "#a64023", pale: "#e9d5be", muted: "#8a6a5c", card: "#ffffff", rgb: "166,64,35" },
+    figure:  { paper: "#f1f4ed", ink: "#173a34", accent: "#00715a", pale: "#d2e6d5", muted: "#5c6b66", card: "#ffffff", rgb: "0,113,90" },
+  },
+  night: {
+    steps:   { paper: "#0a1322", ink: "#f6efe3", accent: "#f2c15c", pale: "#ffffff12", muted: "#9aa9b8", card: "#15243a", rgb: "242,193,92" },
+    bars:    { paper: "#0a1322", ink: "#f6efe3", accent: "#f2c15c", pale: "#ffffff1c", muted: "#9aa9b8", card: "#15243a", rgb: "242,193,92" },
+    compare: { paper: "#0a1322", ink: "#f6efe3", accent: "#ff8a5c", pale: "#ffffff12", muted: "#9aa9b8", card: "#15243a", rgb: "255,138,92" },
+    figure:  { paper: "#0a1322", ink: "#f6efe3", accent: "#f2c15c", pale: "#ffffff12", muted: "#9aa9b8", card: "#15243a", rgb: "242,193,92" },
+  },
+};
+
+const GRAIN = "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="260" height="260"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter><rect width="100%" height="100%" filter="url(#n)"/></svg>`);
+
+// 固定种子的星点：同一镜每次生成的一样。
+function stars(id) {
+  let state = [...id].reduce((sum, char) => (sum * 31 + char.codePointAt(0)) >>> 0, 7);
+  const rnd = () => (state = (state * 1664525 + 1013904223) >>> 0) / 4294967296;
+  return Array.from({ length: 46 }, () => {
+    const [x, y, r, o, d] = [rnd(), rnd(), rnd(), rnd(), rnd()];
+    return `<circle cx="${(20 + x * 1040).toFixed(0)}" cy="${(30 + y * 1860).toFixed(0)}" r="${(0.8 + r * 1.2).toFixed(2)}" opacity="${(0.14 + o * 0.46).toFixed(2)}" style="--d:${(d * 3.4).toFixed(2)}s"/>`;
+  }).join("");
+}
+
+// 质感层：暗角和胶片颗粒，夜景用。视频在上面的镜头不带星点，暗角也轻一些。
+const lookLayer = (scene, { twinkles = true } = {}) => `<div class="look" aria-hidden="true">${twinkles ? `<svg viewBox="0 0 1080 1920" preserveAspectRatio="none">${stars(scene.id)}</svg>` : ""}<i class="vignette${twinkles ? "" : " soft"}"></i><i class="grain"></i></div>`;
+const lookCss = scene => `
+    .look { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+    .look svg { position:absolute; inset:0; width:100%; height:100%; }
+    .look circle { fill:#fff; animation: twinkle-${scene.id} 3.4s ease-in-out var(--d) infinite; }
+    @keyframes twinkle-${scene.id} { 50% { opacity:.06 } }
+    .look .vignette { position:absolute; inset:0; background: radial-gradient(115% 85% at 50% 42%, transparent 52%, rgba(3,7,14,.6) 100%); }
+    .look .vignette.soft { background: radial-gradient(115% 85% at 50% 45%, transparent 60%, rgba(3,7,14,.42) 100%); }
+    .look .grain { position:absolute; inset:-200px; opacity:.10; mix-blend-mode:overlay;
+      background: url("${GRAIN}") 0 0 / 260px 260px; animation: grain-${scene.id} .4s steps(4) infinite; }
+    @keyframes grain-${scene.id} { to { transform: translate(-104px, -78px) } }
+`;
+
+// 随包字体在工程里的位置，由 project.mjs 复制过去。
+export const FONT_DIR = ".knowledge-video/fonts";
+export const FONT_FILES = ["NotoSerifSC-Black.woff2", "NotoSansSC-Regular.woff2", "NotoSansSC-Bold.woff2"];
+const fontFace = (family, file, weight) => `    @font-face { font-family: ${family}; src: url("${FONT_DIR}/${file}") format("woff2"); font-weight: ${weight}; font-display: block; }\n`;
+
+const nightCss = scene => `
+${fontFace("FilmSerif", "NotoSerifSC-Black.woff2", 900)}${fontFace("FilmSans", "NotoSansSC-Regular.woff2", 400)}${fontFace("FilmSans", "NotoSansSC-Bold.woff2", 700)}    #root[data-look="night"] { font-family: FilmSans, FilmChinese, sans-serif; background:
+        radial-gradient(880px 600px at 88% 3%, rgba(242,193,92,.17), transparent 70%),
+        radial-gradient(820px 560px at 2% 99%, rgba(72,196,182,.14), transparent 70%),
+        linear-gradient(180deg, #0d1829 0%, #0a1322 55%, #070d19 100%); }
+    [data-look="night"] .heading { font-family: FilmSerif, FilmChinese, sans-serif; font-weight:900; letter-spacing:.012em; line-height:1.24;
+      text-shadow: 0 0 26px rgba(var(--accent-rgb), .26), 0 0 3px rgba(var(--accent-rgb), .24); }
+    [data-look="night"] .rule { width:152px; height:3px; margin:30px 0 36px;
+      background: linear-gradient(90deg, rgb(var(--accent-rgb)), rgba(var(--accent-rgb), 0)); box-shadow: 0 0 18px rgba(var(--accent-rgb), .5); }
+    [data-look="night"] .illustration, [data-look="night"] .figure-state svg { filter: drop-shadow(0 0 30px rgba(var(--accent-rgb), .24)) drop-shadow(0 24px 36px rgba(0,0,0,.5)); }
+    [data-look="night"] .cell { background: linear-gradient(180deg, rgba(255,255,255,.09), rgba(255,255,255,.035));
+      border: 1px solid rgba(var(--accent-rgb), .28); border-left: 5px solid rgb(var(--accent-rgb)); border-radius: 16px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 14px 40px rgba(0,0,0,.38), 0 0 42px rgba(var(--accent-rgb), .09); }
+    [data-look="night"] .compare .cell { border-left: 1px solid rgba(var(--accent-rgb), .28); border-top: 3px solid rgb(var(--accent-rgb)); }
+    [data-look="night"] .row-title { font-weight:700; }
+    [data-look="night"] .hero .row-title { font-size:37px; }
+    [data-look="night"] .detail { color: rgba(255,255,255,.74); }
+    [data-look="night"] .compare .diagram-row:nth-child(2) .cell { background: linear-gradient(180deg, rgba(var(--accent-rgb), .24), rgba(var(--accent-rgb), .10));
+      border-color: rgba(var(--accent-rgb), .62); box-shadow: inset 0 1px 0 rgba(255,255,255,.10), 0 14px 40px rgba(0,0,0,.38), 0 0 48px rgba(var(--accent-rgb), .22); }
+    [data-look="night"] .bars .cell { border:0; border-radius:0; background:transparent; box-shadow:none; }
+    [data-look="night"] .scale { border-bottom-color: rgba(255,255,255,.14); }
+    [data-look="night"] .track { border-radius: 9px; }
+    [data-look="night"] .fill { border-radius: 9px; box-shadow: 0 0 22px rgba(var(--accent-rgb), .45); }
+    [data-look="night"] .caption { color: #f1ebdf; text-shadow: 0 2px 16px rgba(0,0,0,.55); }
+    [data-look="night"] .figure-state figcaption { text-shadow: 0 0 18px rgba(var(--accent-rgb), .35); }
+    [data-look="night"] .credit { color: rgba(var(--accent-rgb), .82); }
+${lookCss(scene)}`;
+
+// 动态镜头的夜景：标题和正文同样用随包字体，底色与其他镜头一致。取景框把素材自带的底色围成有意的边界。
+// 根元素上的规则写成 #root[data-look="night"]：渲染器改写选择器后，这样才稳定压过 #root。
+const motionNightCss = scene => `
+${fontFace("FilmSerif", "NotoSerifSC-Black.woff2", 900)}${fontFace("FilmSans", "NotoSansSC-Regular.woff2", 400)}${fontFace("FilmSans", "NotoSansSC-Bold.woff2", 700)}    #root[data-look="night"] { --accent-rgb: 242,193,92; font-family: FilmSans, KnowledgeChinese, "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+      background:
+        radial-gradient(880px 600px at 88% 3%, rgba(242,193,92,.17), transparent 70%),
+        radial-gradient(820px 560px at 2% 99%, rgba(72,196,182,.14), transparent 70%),
+        linear-gradient(180deg, #0d1829 0%, #0a1322 55%, #070d19 100%); }
+    #root[data-look="night"] .title { font-family: FilmSerif, KnowledgeChinese, "Microsoft YaHei", sans-serif; font-weight:900; letter-spacing:.01em; line-height:1.2;
+      text-shadow: 0 0 26px rgba(var(--accent-rgb), .26), 0 0 3px rgba(var(--accent-rgb), .22); }
+    #root[data-look="night"] .subtitle { border-top-color: rgba(255,255,255,.16); }
+    #root[data-look="night"] .label { color: rgba(var(--accent-rgb), .88); }
+    #root[data-look="night"] .credit { color: rgba(var(--accent-rgb), .82); }
+    .frame { position:absolute; overflow:hidden; border-radius:32px;
+      box-shadow: 0 0 0 2px rgba(var(--accent-rgb), .22), 0 26px 64px rgba(0,0,0,.5), 0 0 56px rgba(var(--accent-rgb), .12); }
+    .frame .picture { left:0; top:0; width:100%; height:100%; }
+${lookCss(scene)}`;
+
+// 视频按比例放进画位时上下或左右会留边，取景框按素材的宽高比收紧到画面本身；量不到宽高比就围住整个画位。
+function framedVideo(video, { left, top, width, height }, aspect) {
+  const w = aspect > 0 ? Math.min(width, height * aspect) : width, h = aspect > 0 ? w / aspect : height;
+  const px = value => (Math.abs(value) < 0.05 ? 0 : value).toFixed(1);
+  const style = `left:${px(left + (width - w) / 2)}px;top:${px(top + (height - h) / 2)}px;width:${px(w)}px;height:${px(h)}px`;
+  return `<div class="frame" style="${style}">${video}</div>`;
+}
+
+// 示意图里用到主题变量（var(--…)）时内联进页面，线条和填色才能跟着主题走；其余示意图仍当图片。
+const themedSvg = svg => /var\(--/.test(svg);
+function inlineSvg(svg, node, className) {
+  const esc = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  let body = svg.replace(/<\?xml[^>]*>\s*/i, "").replace(/<!DOCTYPE[^>]*>/i, "").replace(/<!--[\s\S]*?-->/g, "").replace(/<script[\s\S]*?<\/script>/gi, "").trim();
+  // 同一页里会放多个示意图，id 前面加上镜头名，避免互相引用错。
+  for (const id of new Set([...body.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]))) {
+    body = body.replace(new RegExp(`\\bid="${esc(id)}"`, "g"), `id="${node}-${id}"`)
+      .replace(new RegExp(`url\\(#${esc(id)}\\)`, "g"), `url(#${node}-${id})`)
+      .replace(new RegExp(`href="#${esc(id)}"`, "g"), `href="#${node}-${id}"`);
+  }
+  return body.replace(/<svg\b([^>]*)>/i, (_, attrs) => `<svg${attrs.replace(/\s(?:width|height|class|style|role)="[^"]*"/g, "")} class="${className}" role="img">`);
+}
+
 const imageUrl = file => escapeHtml(file.split("/").map(encodeURIComponent).join("/"));
 
 function captionText({text,emphasis}) {
@@ -48,11 +163,14 @@ function cameraTimeline(node, keys, cues) {
 `;
 }
 
-function timedMotionScene(scene, byline, node) {
+function timedMotionScene(scene, byline, node, look) {
   const h = escapeHtml;
+  const night = look === "night";
   const camera = scene.visual.camera;
   const portrait = scene.visual.layout === "portrait";
   const localFont = camera || portrait;
+  // 夜景下不带相机、也不是竖屏画板的动态镜头加取景框；那两种画面是铺满后羽化的，没有可见的边。
+  const framed = night && !camera && !portrait;
   const cues = scene.subtitles || [{ start:0, end:scene.seconds, text:scene.caption }];
   const subtitles = [], marks = [];
   for (const [index,cue] of cues.entries()) {
@@ -71,7 +189,7 @@ ${localFont ? `    @font-face { font-family:KnowledgeChinese; font-weight:400;
       src:local("Microsoft YaHei"),local("Noto Sans CJK SC"); }
     @font-face { font-family:KnowledgeChinese; font-weight:700;
       src:local("Microsoft YaHei Bold"),local("Noto Sans CJK SC Bold"); }
-` : ""}    #root { position:absolute; inset:0; overflow:hidden; background:#111e2d; color:#fff4e2;
+` : ""}    #root { position:absolute; inset:0; overflow:hidden; background:${night ? "#0a1322" : "#111e2d"}; color:#fff4e2;
       font-family:${localFont ? "KnowledgeChinese" : '"Microsoft YaHei","Noto Sans CJK SC"'},sans-serif; }
     .title { position:absolute; top:146px; left:76px; right:88px; margin:0; font-size:88px;
       font-weight:800; letter-spacing:-.038em; line-height:1.12; text-wrap:balance; white-space:pre-line; }
@@ -88,7 +206,7 @@ ${localFont ? `    @font-face { font-family:KnowledgeChinese; font-weight:400;
       border:4px solid #ffcf88; animation:acknowledge-${scene.id} .35s ease-out both; }
     @keyframes acknowledge-${scene.id} { from { opacity:0;transform:scale(1.12); } to { opacity:1;transform:scale(1); } }
     .credit { position:absolute; left:76px; right:88px; bottom:157px; color:#9fb3be; font-size:27px; }
-${camera ? `    .stage { overflow:hidden;
+${night ? motionNightCss(scene) : ""}${camera ? `    .stage { overflow:hidden;
       mask-image:linear-gradient(transparent,#000 6%,#000 93%,transparent),
         linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent);
       mask-composite:intersect; }
@@ -105,49 +223,48 @@ ${camera ? `    .stage { overflow:hidden;
     .subtitle p { margin-top:12px; text-shadow:0 2px 8px #111e2d; }
     .credit { z-index:2; }
 ` : ""}  </style>
-  <div id="root" data-composition-id="${node}"${camera ? "" : " data-no-timeline"} data-width="1080" data-height="1920">
+  <div id="root" data-look="${look}" data-composition-id="${node}"${camera ? "" : " data-no-timeline"} data-width="1080" data-height="1920">
     <h1 class="title">${h(scene.headline)}</h1>
     <div class="stage">
-      ${camera ? `<div id="${node}-camera" class="camera-frame">${video}</div>` : video}
+      ${camera ? `<div id="${node}-camera" class="camera-frame">${video}</div>` : framed ? framedVideo(video, { left:0, top:0, width:1032, height:1009 }, scene.visual.aspect) : video}
       ${marks.join("\n")}
     </div>
     ${subtitles.join("\n")}
     ${byline ? `<footer class="credit">${h(byline)}</footer>` : ""}
+    ${night ? lookLayer(scene, { twinkles: false }) : ""}
   </div>
 ${camera ? cameraTimeline(node, camera, cues) : ""}</template>\n`;
 }
 
-export function sceneHtml(scene, byline) {
+export function sceneHtml(scene, byline, look = "paper") {
   const h = escapeHtml;
   const { type, items = [] } = scene.visual;
   const hero = scene.visual.layout === "hero";
+  const night = look === "night";
   const node = `shot-${scene.id}`;
-  if (scene.subtitles || scene.visual.camera || scene.visual.layout === "portrait") return timedMotionScene(scene, byline, node);
+  if (scene.subtitles || scene.visual.camera || scene.visual.layout === "portrait") return timedMotionScene(scene, byline, node, look);
   if (type === "motion") {
     const label = scene.visual.label ? `<p class="label">${h(scene.visual.label)}</p>` : "";
+    const video = `<video id="${node}-motion" class="clip picture" src="${imageUrl(scene.visual.video)}" muted playsinline data-start="0" data-duration="${scene.seconds}" data-track-index="1"></video>`;
     return `<template>
   <style>
-    #root { position:absolute; inset:0; background:#111e2d; color:#f4efe1; font-family:"Microsoft YaHei","Noto Sans CJK SC",sans-serif; }
+    #root { position:absolute; inset:0; background:${night ? "#0a1322" : "#111e2d"}; color:#f4efe1; font-family:"Microsoft YaHei","Noto Sans CJK SC",sans-serif; }
     .title { position:absolute; top:210px; left:88px; right:95px; margin:0; font-size:${Array.from(scene.headline).length > 17 ? 71 : 85}px; line-height:1.17; letter-spacing:-.035em; text-wrap:balance; }
     .picture { position:absolute; left:40px; top:440px; width:1000px; height:978px; object-fit:contain; }
     .label { position:absolute; left:88px; right:96px; top:1415px; margin:0; color:#b1ddcf; font-size:36px; line-height:1.35; }
     .caption { position:absolute; left:88px; right:96px; top:${label ? 1484 : 1440}px; margin:0; font-size:48px; line-height:1.45; }
     .credit { position:absolute; left:88px; bottom:151px; color:#afc0c2; font-size:27px; }
-  </style>
-  <div id="root" data-composition-id="${node}" data-no-timeline data-width="1080" data-height="1920">
+${night ? motionNightCss(scene) : ""}  </style>
+  <div id="root" data-look="${look}" data-composition-id="${node}" data-no-timeline data-width="1080" data-height="1920">
     <h1 class="title">${h(scene.headline)}</h1>
-    <video id="${node}-motion" class="clip picture" src="${imageUrl(scene.visual.video)}" muted playsinline data-start="0" data-duration="${scene.seconds}" data-track-index="1"></video>
+    ${night ? framedVideo(video, { left:40, top:440, width:1000, height:978 }, scene.visual.aspect) : video}
     ${label}<p class="caption">${h(scene.caption)}</p>
     ${byline ? `<footer class="credit">${h(byline)}</footer>` : ""}
+    ${night ? lookLayer(scene, { twinkles: false }) : ""}
   </div>
 </template>\n`;
   }
-  const theme = {
-    steps:   { paper: "#f1f4ed", ink: "#173a34", accent: "#00715a", pale: "#d2e6d5" },
-    bars:    { paper: "#142e48", ink: "#f5f5e9", accent: "#f5ad60", pale: "#36516b" },
-    compare: { paper: "#f7eee2", ink: "#402820", accent: "#a64023", pale: "#e9d5be" },
-    figure:  { paper: "#f1f4ed", ink: "#173a34", accent: "#00715a", pale: "#d2e6d5" },
-  }[type];
+  const theme = LOOKS[look][type];
   const max = type === "bars" ? barScale(items) : 0;
   const axis = type === "bars" ? `<div class="scale"><span>0</span><span>${h(max)}</span></div>` : "";
   const rows = items.map((item, i) => {
@@ -167,20 +284,21 @@ export function sceneHtml(scene, byline) {
     const states = frames.map((frame, i) => {
       const start = Math.round(frame.at * 30);
       const end = Math.round((frames[i + 1]?.at ?? scene.seconds) * 30);
+      const art = frame.imageSvg ? inlineSvg(frame.imageSvg, `${node}-${i + 1}`, "figure-art") : `<img alt="" src="${imageUrl(frame.image)}">`;
       return `<figure id="${node}-frame-${i + 1}" class="clip figure-state" data-start="${start / 30}" data-duration="${(end - start) / 30}" data-track-index="1">
-        <img alt="" src="${imageUrl(frame.image)}">${frame.label ? `<figcaption>${h(frame.label)}</figcaption>` : ""}
+        ${art}${frame.label ? `<figcaption>${h(frame.label)}</figcaption>` : ""}
       </figure>`;
     });
     visual = `<div class="figure-stage${labeled ? " labeled" : ""}">${states.join("\n")}</div>`;
   } else {
-    const image = scene.visual.image ? `<img class="illustration" alt="" src="${imageUrl(scene.visual.image)}">` : "";
+    const image = scene.visual.image ? (scene.visual.imageSvg ? inlineSvg(scene.visual.imageSvg, node, "illustration") : `<img class="illustration" alt="" src="${imageUrl(scene.visual.image)}">`) : "";
     visual = `${image}${axis}<div class="diagram">${rows}</div>`;
   }
   return `<template>
   <style>
     @font-face { font-family: FilmChinese; src: local("Microsoft YaHei"), local("Microsoft YaHei UI"), local("Noto Sans CJK SC"), local("PingFang SC"); }
     #root { position:absolute; inset:0; box-sizing:border-box; background:${theme.paper}; color:${theme.ink};
-      font-family:FilmChinese, sans-serif; --accent:${theme.accent}; --pale:${theme.pale}; }
+      font-family:FilmChinese, sans-serif; --accent:${theme.accent}; --pale:${theme.pale}; --accent-rgb:${theme.rgb}; --muted:${theme.muted}; --card:${theme.card}; }
     #root * { box-sizing:border-box }
     .sheet { position:absolute; left:108px; right:132px; top:200px; bottom:270px; display:flex; flex-direction:column; justify-content:safe center; }
     .sheet > * { flex:none; }
@@ -189,8 +307,8 @@ export function sceneHtml(scene, byline) {
     .illustration { display:block; width:100%; flex:0 1 280px; min-height:170px; height:auto; object-fit:contain; object-position:center; margin:0 0 24px }
     .figure-stage { position:relative; flex:0 1 760px; min-height:400px; }
     .figure-state { position:absolute; inset:0; margin:0; }
-    .figure-state img { display:block; width:100%; height:100%; object-fit:contain; }
-    .figure-stage.labeled img { height:calc(100% - 86px); }
+    .figure-state img, .figure-state svg { display:block; width:100%; height:100%; object-fit:contain; }
+    .figure-stage.labeled img, .figure-stage.labeled svg { height:calc(100% - 86px); }
     .figure-state figcaption { position:absolute; bottom:0; width:100%; font-size:40px; line-height:1.15; color:var(--accent); text-wrap:balance; }
     .diagram { display:grid; gap:18px; }
     .diagram-row { position:relative; }
@@ -221,14 +339,15 @@ export function sceneHtml(scene, byline) {
     .hero .caption { margin-top:24px; }
     .caption { font-size:48px; line-height:1.45; margin:36px 0 0; max-width:840px; overflow-wrap:anywhere; }
     .credit { position:absolute; bottom:172px; left:108px; right:132px; font-size:28px; color:${theme.accent}; }
-  </style>
-  <div id="root" data-composition-id="${node}" data-no-timeline data-width="1080" data-height="1920">
+${night ? nightCss(scene) : ""}  </style>
+  <div id="root" data-look="${look}" data-composition-id="${node}" data-no-timeline data-width="1080" data-height="1920">
     <main class="sheet ${type}${hero ? " hero" : ""}">
       <h1 class="heading">${h(scene.headline)}</h1><div class="rule"></div>
       ${visual}
       <p class="caption">${h(scene.caption)}</p>
     </main>
     ${byline ? `<footer class="credit">${h(byline)}</footer>` : ""}
+    ${night ? lookLayer(scene) : ""}
   </div>
 </template>\n`;
 }

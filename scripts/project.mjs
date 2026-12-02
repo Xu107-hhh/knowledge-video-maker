@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync, copyFileSync } from "node:fs";
 import path from "node:path";
-import { indexHtml, sceneHtml } from "./scene.mjs";
+import { fileURLToPath } from "node:url";
+import { indexHtml, sceneHtml, FONT_DIR, FONT_FILES } from "./scene.mjs";
 import { mediaEnvironment } from "./media-env.mjs";
 
 function requireValue(test, message) {
@@ -12,6 +13,35 @@ function requireValue(test, message) {
 const text = value => typeof value === "string" && value.trim().length > 0;
 const sha = data => createHash("sha256").update(data).digest("hex");
 const readJson = file => JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
+
+// 用了主题变量的 SVG 读成文字，由 scene.mjs 内联进画面；其余图片只记路径。
+function themedSvg(file) {
+  if (!/\.svg$/i.test(file)) return undefined;
+  const svg = readFileSync(file, "utf8");
+  return /var\(--/.test(svg) ? svg : undefined;
+}
+
+// 视频画面的宽高比。夜景的取景框按它收紧；读不到时返回 undefined，取景框退回整个画位。
+function videoAspect(file) {
+  const probe = spawnSync("ffprobe", ["-v","error","-select_streams","v:0","-show_entries","stream=width,height,sample_aspect_ratio:stream_side_data=rotation","-of","json",file], {env:mediaEnvironment(), encoding:"utf8", windowsHide:true});
+  if (probe.error || probe.status !== 0) return undefined;
+  const stream = JSON.parse(probe.stdout).streams?.[0];
+  const [num, den] = String(stream?.sample_aspect_ratio || "1:1").split(":").map(Number);
+  const turn = Math.round(Number(stream?.side_data_list?.find(item => item.rotation != null)?.rotation) || 0);
+  const width = Number(stream?.width) * (num > 0 && den > 0 ? num / den : 1), height = Number(stream?.height);
+  if (!(width > 0 && height > 0)) return undefined;
+  return Math.abs(turn) === 90 ? height / width : width / height;
+}
+
+// 随包字体复制进工程的隐藏目录，工程复制给别人时字体跟着走。
+function copyFonts(project) {
+  const source = fileURLToPath(new URL("../assets/fonts/", import.meta.url));
+  for (const name of FONT_FILES) {
+    const target = path.join(project, FONT_DIR, name);
+    mkdirSync(path.dirname(target), { recursive: true });
+    if (!existsSync(target) || !statSync(target).isFile() || statSync(target).size !== statSync(path.join(source, name)).size) copyFileSync(path.join(source, name), target);
+  }
+}
 
 export function projectFile(project, ref) {
   const inside = filename => {
@@ -61,6 +91,7 @@ function normalizeCamera(visual, duration, issue) {
 function validate(project, film) {
   requireValue(film && text(film.title), "film.json 缺少 title。");
   requireValue(film.byline == null || typeof film.byline === "string", "byline 应为字符串。");
+  requireValue(film.theme == null || ["paper", "night"].includes(film.theme), "theme 只支持 paper 或 night。");
   requireValue(Array.isArray(film.sources) && film.sources.length, "请在 sources 中列出资料出处。");
   const sourceIds = new Set();
   for (const source of film.sources) {
@@ -98,7 +129,9 @@ function validate(project, film) {
     }
     if (visual?.type === "motion") {
       requireValue(text(visual.video) && (visual.label == null || typeof visual.label === "string"), issue("动态镜头需要工程内视频路径 video，可选短标注 label。"));
-      projectFile(project, visual.video);
+      const video = projectFile(project, visual.video);
+      // 夜景给不带相机、也不是竖屏画板的动态镜头加取景框，先量素材的宽高比。
+      if ((film.theme || "paper") === "night" && visual?.camera == null && visual?.layout !== "portrait") visual.aspect = videoAspect(video);
       visual.video = visual.video.replaceAll("\\", "/");
       continue;
     }
@@ -110,6 +143,8 @@ function validate(project, film) {
         const start = Math.round(frame.at * 30);
         requireValue((previousFrame >= 0 || start === 0) && start > previousFrame && start < duration, issue("图解的首个状态从第 0 帧开始，其余起点在镜头内逐帧递增。"));
         projectFile(project, frame.image);
+        const svg = themedSvg(path.resolve(project, frame.image));
+        if (svg) frame.imageSvg = svg;
         frame.image = frame.image.replaceAll("\\", "/");
         frame.at = start / 30;
         previousFrame = start;
@@ -120,6 +155,8 @@ function validate(project, film) {
     if (visual.image != null) {
       requireValue(text(visual.image), issue("image 应为工程内的相对路径。"));
       projectFile(project, visual.image);
+      const svg = themedSvg(path.resolve(project, visual.image));
+      if (svg) visual.imageSvg = svg;
       visual.image = visual.image.replaceAll("\\", "/");
     }
     for (const item of visual.items) {
@@ -205,12 +242,15 @@ function atomicWrite(target, contents) {
 export function prepareProject(project, mode) {
   const film = readJson(path.join(project, "film.json"));
   const seconds = validate(project, film);
+  // 不写主题的老工程保持纸面的原样。
+  const look = film.theme || "paper";
+  if (look === "night") copyFonts(project);
   const manifestPath = path.join(project, ".knowledge-video", "generated.json");
   const previous = existsSync(manifestPath) ? readJson(manifestPath) : {};
   const files = new Map([
     ["index.html", indexHtml(film, seconds)],
     ["SOURCES.md", sourceNotes(film)],
-    ...film.scenes.map(scene => ["compositions/" + scene.id + ".html", sceneHtml(scene, film.byline)]),
+    ...film.scenes.map(scene => ["compositions/" + scene.id + ".html", sceneHtml(scene, film.byline, look)]),
   ]);
   const next = { ...previous };
   const changes = [];
