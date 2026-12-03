@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readFileSync as readBytes, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { mediaEnvironment } from "./media-env.mjs";
 import { normalizeSubtitles } from "./project.mjs";
@@ -95,18 +96,84 @@ async function mimoSpeech(segments) {
   return {voice:"MiMo · "+voice,sounds};
 }
 
+// edge-tts：Edge 浏览器"大声朗读"用的在线语音，免费、音色自然，但不是微软的官方开放接口。
+// 它是 Python 包，这里用 uv 临时拉起来跑，不往系统里装东西。
+async function edgeSpeech(segments, env) {
+  const voice = process.env.EDGE_TTS_VOICE?.trim() || "zh-CN-XiaoxiaoNeural";
+  const rate = process.env.EDGE_TTS_RATE?.trim() || "+0%";
+  const present = command => { try { spawnSync(command, ["--version"], {env, windowsHide:true, stdio:"ignore"}); return true; } catch { return false; } };
+  const uvx = present("uvx") && spawnSync("uvx", ["--version"], {env, windowsHide:true}).status === 0;
+  const direct = !uvx && present("edge-tts") && spawnSync("edge-tts", ["--version"], {env, windowsHide:true}).status === 0;
+  if (!uvx && !direct) throw Error("edge-tts 需要先安装 uv（https://docs.astral.sh/uv/），或者在 Python 里执行 pip install edge-tts；也可以改用其他音色来源。");
+  const run = uvx ? "uvx" : "edge-tts";
+  const runner = {...env, ...(uvx && !env.UV_INDEX_URL ? {UV_INDEX_URL:"https://pypi.tuna.tsinghua.edu.cn/simple"} : {})};
+  const sounds = [];
+  for (const segment of segments) {
+    if (!segment.text) {
+      sounds.push("");
+      continue;
+    }
+    const text = path.join(os.tmpdir(), "knowledge-video-" + randomUUID() + ".txt"), media = text + ".mp3";
+    writeFileSync(text, segment.text, "utf8");
+    try {
+      execute(run, [...(uvx ? ["edge-tts"] : []), "--voice",voice,"--rate="+rate,"--file",text,"--write-media",media], undefined, runner);
+      sounds.push(readBytes(media).toString("base64"));
+    } catch (error) {
+      throw Error(segment.name + " 的 edge-tts 合成失败：" + error.message);
+    } finally {
+      for (const file of [text, media]) if (existsSync(file)) unlinkSync(file);
+    }
+  }
+  return {voice:"Edge · "+voice,sounds};
+}
+
+// 任何 OpenAI 兼容的语音合成接口（POST {地址}/audio/speech），例如阿里云百炼。
+// 地址、密钥、模型和音色都从环境变量读，按各家自己的计费。
+async function compatibleSpeech(segments) {
+  const setting = name => process.env[name]?.trim();
+  const base = setting("TTS_BASE_URL"), key = setting("TTS_API_KEY"), model = setting("TTS_MODEL");
+  const voice = setting("TTS_VOICE") || "Cherry";
+  if (!base || !key || !model) throw Error("这个来源需要先在当前环境配置 TTS_BASE_URL、TTS_API_KEY 和 TTS_MODEL；音色用 TTS_VOICE 指定。");
+  const sounds = [];
+  for (const segment of segments) {
+    if (!segment.text) {
+      sounds.push("");
+      continue;
+    }
+    let response;
+    try {
+      response = await fetch(base.replace(/\/+$/, "") + "/audio/speech", {
+        method:"POST",
+        headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},
+        redirect:"error",
+        signal:AbortSignal.timeout(75000),
+        body:JSON.stringify({model, input:segment.text, voice, response_format:"wav"}),
+      });
+    } catch {
+      throw Error(segment.name + " 的语音请求未完成，请检查网络后重试。");
+    }
+    if (!response.ok) throw Error(segment.name + " 的语音合成失败（HTTP " + response.status + "）。");
+    const data = Buffer.from(await response.arrayBuffer());
+    if (data.length < 1000 || data.length > maxBytes) throw Error(segment.name + " 没有拿到可读取的音频。");
+    sounds.push(data.toString("base64"));
+  }
+  return {voice:model+" · "+voice,sounds};
+}
+
 async function main() {
   const [folder, ...options] = process.argv.slice(2);
   const flags = new Set(options);
-  if (!folder || options.length !== flags.size || options.some(flag => !["--subtitles","--mimo"].includes(flag)) || process.platform !== "win32") {
-    throw Error("在 Windows 上运行：node narrate.mjs <工程目录> [--subtitles] [--mimo]");
+  const engines = options.filter(flag => flag !== "--subtitles");
+  if (!folder || options.length !== flags.size || options.some(flag => !["--subtitles","--mimo","--edge","--api"].includes(flag)) || engines.length > 1 || process.platform !== "win32") {
+    throw Error("在 Windows 上运行：node narrate.mjs <工程目录> [--subtitles] [--mimo|--edge|--api]");
   }
+  const engine = engines[0];
   const project = realpathSync(path.resolve(folder));
   const film = JSON.parse(readFileSync(path.join(project,"film.json"),"utf8").replace(/^\uFEFF/,""));
   if (!Array.isArray(film.scenes) || !film.scenes.length) throw Error("需要包含 scenes 的 film.json。");
   const lengths = film.scenes.map(scene => Math.round(scene.seconds * 30));
   const total = lengths.reduce((a,b) => a+b,0) * samplesPerFrame;
-  if (!lengths.every(n => Number.isSafeInteger(n) && n > 0) || total < 60*sampleRate || total > 90*sampleRate) throw Error("分镜总时长须为 60–90 秒。");
+  if (!lengths.every(n => Number.isSafeInteger(n) && n > 0) || total < 15*sampleRate || total > 90*sampleRate) throw Error("分镜总时长须为 15–90 秒。");
   const segments = [];
   let sceneStart = 0;
   for (const [i, scene] of film.scenes.entries()) {
@@ -128,8 +195,9 @@ async function main() {
   const lines = segments.map(segment => segment.text);
   if (!lines.some(Boolean)) throw Error("请填写至少一镜的 voiceover 或 caption。");
   const env = mediaEnvironment();
-  const {voice, sounds} = flags.has("--mimo")
-    ? await mimoSpeech(segments)
+  const {voice, sounds} = engine === "--mimo" ? await mimoSpeech(segments)
+    : engine === "--edge" ? await edgeSpeech(segments, env)
+    : engine === "--api" ? await compatibleSpeech(segments)
     : windowsSpeech(lines, env);
   const track = Buffer.alloc(total * 2);
   for (const [i, segment] of segments.entries()) {
@@ -172,7 +240,7 @@ async function main() {
     writeFileSync(temp,output,{flag:"wx"});
     renameSync(temp,dest);
   } else if (!output.equals(readFileSync(dest))) throw Error("旁白路径已被其他文件占用。");
-  console.log((flags.has("--mimo") ? "云端音色：" : "离线音色：") + voice + "\n在 film.json 顶层设置 " + JSON.stringify({narration:relative}));
+  console.log((engine ? "云端音色：" : "离线音色：") + voice + "\n在 film.json 顶层设置 " + JSON.stringify({narration:relative}));
 }
 
 try { await main(); } catch(error) {console.error(error.message); process.exitCode=1;}

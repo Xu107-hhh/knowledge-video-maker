@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync, copyFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { indexHtml, sceneHtml, FONT_DIR, FONT_FILES, MUSIC_DIR } from "./scene.mjs";
+import { indexHtml, sceneHtml, lastEntrance, FONT_DIR, FONT_FILES, MUSIC_DIR, SFX_DIR, SFX_FILES } from "./scene.mjs";
 import { mediaEnvironment } from "./media-env.mjs";
 import { ducking, resolveScore, snapToGrid } from "./score.mjs";
 
@@ -50,6 +50,15 @@ function copyScore(project, score) {
   const source = fileURLToPath(new URL("../assets/music/" + score.file, import.meta.url));
   mkdirSync(path.dirname(target), { recursive: true });
   if (!existsSync(target) || !statSync(target).isFile() || statSync(target).size !== statSync(source).size) copyFileSync(source, target);
+}
+
+// 开了音效时，把随包合成的两声音效复制进工程。
+function copySoundEffects(project) {
+  for (const name of SFX_FILES) {
+    const target = path.join(project, SFX_DIR, name);
+    mkdirSync(path.dirname(target), { recursive: true });
+    if (!existsSync(target)) copyFileSync(fileURLToPath(new URL("../assets/sfx/" + name, import.meta.url)), target);
+  }
 }
 
 export function projectFile(project, ref) {
@@ -101,6 +110,7 @@ function validate(project, film) {
   requireValue(film && text(film.title), "film.json 缺少 title。");
   requireValue(film.byline == null || typeof film.byline === "string", "byline 应为字符串。");
   requireValue(film.theme == null || ["paper", "night"].includes(film.theme), "theme 只支持 paper 或 night。");
+  requireValue(film.sfx == null || typeof film.sfx === "boolean", "sfx 应为 true 或 false。");
   requireValue(Array.isArray(film.sources) && film.sources.length, "请在 sources 中列出资料出处。");
   const sourceIds = new Set();
   for (const source of film.sources) {
@@ -254,6 +264,7 @@ function sourceNotes(film, score) {
       "- 取原曲 " + score.excerpt.from + " 起约 " + score.excerpt.length + " 秒，截短并把响度调到 " + score.lufs + " LUFS，其余未改动。",
       "- 发布时把第一行署名原样写进视频简介或文案末尾。", "");
   }
+  if (film.sfx) blocks.push("## 音效", "", "- 镜头切换的划音和条目入场的轻点由随包脚本合成（`assets/sfx/`），不是采样，没有版权问题。", "");
   return blocks.join("\n");
 }
 
@@ -271,12 +282,13 @@ export function prepareProject(project, mode) {
   const look = film.theme || "paper";
   if (look === "night") copyFonts(project);
   if (score) copyScore(project, score);
+  if (film.sfx) copySoundEffects(project);
   const manifestPath = path.join(project, ".knowledge-video", "generated.json");
   const previous = existsSync(manifestPath) ? readJson(manifestPath) : {};
   const files = new Map([
     ["index.html", indexHtml(film, seconds, score)],
     ["SOURCES.md", sourceNotes(film, score)],
-    ...film.scenes.map(scene => ["compositions/" + scene.id + ".html", sceneHtml(scene, film.byline, look)]),
+    ...film.scenes.map((scene, i) => ["compositions/" + scene.id + ".html", sceneHtml(scene, film.byline, look, i === 0)]),
   ]);
   const next = { ...previous };
   const changes = [];
@@ -312,8 +324,8 @@ export function prepareProject(project, mode) {
     }
   }
   if (JSON.stringify(previous) !== JSON.stringify(next)) atomicWrite(manifestPath, JSON.stringify(next, null, 2) + "\n");
-  // The cover is the opening shot after all of its rows have arrived.
-  const coverAt = Math.min(Math.max(0.5, film.scenes[0].seconds - 0.3), seconds);
+  // The cover is the opening shot after all of its rows have arrived and settled.
+  const coverAt = Math.min(Math.max(0.5, lastEntrance(film.scenes[0]) + 0.45), Math.min(film.scenes[0].seconds - 0.2, seconds));
   // 配音和随包配乐混在一起时，成片要过一遍响度归一。
   return { seconds, coverAt, files: [...files.keys()], changes: writes, previewEntry, mixed: Boolean(score?.duck) };
 }

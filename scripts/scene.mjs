@@ -137,35 +137,30 @@ function captionText({text,emphasis}) {
   return escapeHtml(text.slice(0,first)) + "<strong>" + escapeHtml(emphasis) + "</strong>" + escapeHtml(text.slice(first+emphasis.length));
 }
 
-function cameraTimeline(node, keys, cues) {
+// 相机推近写成 CSS 关键帧，不依赖 GSAP 和联网：每个关键帧是那一刻的机位，到下一个关键帧之间用一条平滑的 S 形缓动过渡
+// （和原来 power2.inOut 观感相近，停住和到位的帧逐像素一致），所以"同一个机位写两次"就是停住。
+function cameraCss(scene, node, keys) {
   const transform = ({x,y,zoom}) => {
     const limit = (zoom - 1) * 50;
     const pan = point => Math.min(limit, Math.max(-limit, (50 - point) * zoom));
-    return { xPercent:pan(x), yPercent:pan(y), scale:zoom };
+    return `translate(${pan(x).toFixed(3)}%,${pan(y).toFixed(3)}%) scale(${zoom})`;
   };
-  const target = JSON.stringify("#" + node + "-camera");
-  const commands = [`tl.set(${target}, ${JSON.stringify(transform(keys[0]))}, 0);`];
-  for (const [i, key] of keys.slice(1).entries()) {
-    const previous = keys[i];
-    const duration = (Math.round(key.at * 30) - Math.round(previous.at * 30)) / 30;
-    commands.push(`tl.to(${target}, ${JSON.stringify({...transform(key), duration, ease:"power2.inOut"})}, ${previous.at});`);
-  }
-  for (const [i, cue] of cues.entries()) {
-    if (!cue.focus) continue;
-    const selector = JSON.stringify("#" + node + "-mark-" + (i + 1) + " .ring");
-    const duration = Math.min(.30, cue.end - cue.start);
-    commands.push(`tl.fromTo(${selector}, {opacity:0,scale:1.10}, {opacity:1,scale:1,duration:${duration},ease:"power2.out"}, ${cue.start});`);
-  }
-  return `  <script>
-    const tl = gsap.timeline({paused:true});
-    ${commands.join("\n    ")}
-    window.__timelines = window.__timelines || {};
-    window.__timelines[${JSON.stringify(node)}] = tl;
-  </script>
+  const frames = keys.map(key => `${(key.at / scene.seconds * 100).toFixed(3)}% { transform:${transform(key)}; animation-timing-function:cubic-bezier(.45,0,.55,1) }`);
+  return `    #${node}-camera { transform:${transform(keys[0])}; animation:camera-${scene.id} ${scene.seconds}s linear both; }
+    @keyframes camera-${scene.id} { ${frames.join("\n      ")}
+      100% { transform:${transform(keys[keys.length - 1])} } }
 `;
 }
 
-function timedMotionScene(scene, byline, node, look) {
+// 入场动效：标题升起、字幕浮现。片头第一镜不做入场，第一帧就是完整画面，当封面也好看。
+const riseCss = (scene, opening) => opening ? "" : `
+    .title { animation:rise-${scene.id} .45s cubic-bezier(.2,.75,.2,1) both; }
+    @keyframes rise-${scene.id} { from { opacity:0; transform:translateY(34px) } to { opacity:1; transform:none } }
+    .label { animation:rise-${scene.id} .4s ease-out .3s both; }
+    .caption { animation:rise-${scene.id} .4s ease-out .45s both; }
+`;
+
+function timedMotionScene(scene, byline, node, look, opening) {
   const h = escapeHtml;
   const night = look === "night";
   const camera = scene.visual.camera;
@@ -202,21 +197,22 @@ ${localFont ? `    @font-face { font-family:KnowledgeChinese; font-weight:400;
     .subtitle p { margin:20px 0 0; font-size:57px; font-weight:650; line-height:1.25;
       letter-spacing:-.02em; white-space:pre-line; overflow-wrap:anywhere; text-wrap:balance; }
     .subtitle strong { color:#ffcf88; font-weight:800; }
+    .subtitle p { animation:cue-${scene.id} .26s ease-out both; }
+    @keyframes cue-${scene.id} { from { opacity:0; transform:translateY(16px) } to { opacity:1; transform:none } }
     .mark { position:absolute; z-index:2; pointer-events:none; left:var(--x); top:var(--y);
       width:var(--width); aspect-ratio:1; transform:translate(-50%,-50%); }
     .ring { width:100%; height:100%; border-radius:50%; box-sizing:border-box;
       border:4px solid #ffcf88; animation:acknowledge-${scene.id} .35s ease-out both; }
     @keyframes acknowledge-${scene.id} { from { opacity:0;transform:scale(1.12); } to { opacity:1;transform:scale(1); } }
     .credit { position:absolute; left:76px; right:88px; bottom:157px; color:#9fb3be; font-size:27px; }
-${night ? motionNightCss(scene) : ""}${camera ? `    .stage { overflow:hidden;
+${night ? motionNightCss(scene) : ""}${riseCss(scene, opening)}${camera ? `    .stage { overflow:hidden;
       mask-image:linear-gradient(transparent,#000 6%,#000 93%,transparent),
         linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent);
       mask-composite:intersect; }
     .camera-frame { position:absolute; inset:0; transform-origin:50% 50%; }
     .picture { object-fit:cover; }
     .subtitle { top:1440px; }
-    .ring { animation:none; }
-` : ""}${portrait ? `    .title { z-index:1; top:122px; left:76px; right:94px; font-size:80px; }
+${cameraCss(scene, node, camera)}` : ""}${portrait ? `    .title { z-index:1; top:122px; left:76px; right:94px; font-size:80px; }
     .stage { left:0; top:276px; width:1080px; height:1260px; overflow:hidden;
       mask-image:linear-gradient(transparent,#000 6%,#000 90%,transparent);
       mask-composite:add; }
@@ -225,7 +221,7 @@ ${night ? motionNightCss(scene) : ""}${camera ? `    .stage { overflow:hidden;
     .subtitle p { margin-top:12px; text-shadow:0 2px 8px #111e2d; }
     .credit { z-index:2; }
 ` : ""}  </style>
-  <div id="root" data-look="${look}" data-composition-id="${node}"${camera ? "" : " data-no-timeline"} data-width="1080" data-height="1920">
+  <div id="root" data-look="${look}" data-composition-id="${node}" data-no-timeline data-width="1080" data-height="1920">
     <h1 class="title">${h(scene.headline)}</h1>
     <div class="stage">
       ${camera ? `<div id="${node}-camera" class="camera-frame">${video}</div>` : framed ? framedVideo(video, { left:0, top:0, width:1032, height:1009 }, scene.visual.aspect) : video}
@@ -235,16 +231,16 @@ ${night ? motionNightCss(scene) : ""}${camera ? `    .stage { overflow:hidden;
     ${byline ? `<footer class="credit">${h(byline)}</footer>` : ""}
     ${night ? lookLayer(scene, { twinkles: false }) : ""}
   </div>
-${camera ? cameraTimeline(node, camera, cues) : ""}</template>\n`;
+</template>\n`;
 }
 
-export function sceneHtml(scene, byline, look = "paper") {
+export function sceneHtml(scene, byline, look = "paper", opening = false) {
   const h = escapeHtml;
   const { type, items = [] } = scene.visual;
   const hero = scene.visual.layout === "hero";
   const night = look === "night";
   const node = `shot-${scene.id}`;
-  if (scene.subtitles || scene.visual.camera || scene.visual.layout === "portrait") return timedMotionScene(scene, byline, node, look);
+  if (scene.subtitles || scene.visual.camera || scene.visual.layout === "portrait") return timedMotionScene(scene, byline, node, look, opening);
   if (type === "motion") {
     const label = scene.visual.label ? `<p class="label">${h(scene.visual.label)}</p>` : "";
     const video = `<video id="${node}-motion" class="clip picture" src="${imageUrl(scene.visual.video)}" muted playsinline data-start="0" data-duration="${scene.seconds}" data-track-index="1"></video>`;
@@ -256,7 +252,7 @@ export function sceneHtml(scene, byline, look = "paper") {
     .label { position:absolute; left:88px; right:96px; top:1415px; margin:0; color:#b1ddcf; font-size:36px; line-height:1.35; }
     .caption { position:absolute; left:88px; right:96px; top:${label ? 1484 : 1440}px; margin:0; font-size:48px; line-height:1.45; }
     .credit { position:absolute; left:88px; bottom:151px; color:#afc0c2; font-size:27px; }
-${night ? motionNightCss(scene) : ""}  </style>
+${night ? motionNightCss(scene) : ""}${riseCss(scene, opening)}  </style>
   <div id="root" data-look="${look}" data-composition-id="${node}" data-no-timeline data-width="1080" data-height="1920">
     <h1 class="title">${h(scene.headline)}</h1>
     ${night ? framedVideo(video, { left:40, top:440, width:1000, height:978 }, scene.visual.aspect) : video}
@@ -269,6 +265,7 @@ ${night ? motionNightCss(scene) : ""}  </style>
   const theme = LOOKS[look][type];
   const max = type === "bars" ? barScale(items) : 0;
   const axis = type === "bars" ? `<div class="scale"><span>0</span><span>${h(max)}</span></div>` : "";
+  const rowBeats = [];
   const rows = items.map((item, i) => {
     const detail = item.detail ? `<div class="detail">${h(item.detail)}</div>` : "";
     const numeric = type === "bars" ? `<b class="reading">${h(item.value)}</b>` : "";
@@ -277,20 +274,23 @@ ${night ? motionNightCss(scene) : ""}  </style>
     const nominal = Math.min(scene.seconds * .56, 3.5) * i / Math.max(1, items.length - 1);
     const hit = i && scene.beats?.length ? scene.beats.find(value => value >= nominal - .03) : undefined;
     const beat = (hit != null && hit <= scene.seconds - .4 ? hit : nominal).toFixed(3);
-    // Full-length rows keep their dimensions. Only their contents animate at the beat.
+    rowBeats.push(Number(beat));
+    // 整行一直占着位置；第二行起在拍点上整块入场，读的人视线跟着拍子走。
     return `    <div id="${node}-item-${i + 1}" class="clip diagram-row" data-beat="${beat}" data-start="0" data-duration="${scene.seconds}" data-track-index="${i + 1}" style="--n:${i}; --beat:${beat}s">
       <div class="cell"><div class="row-title"><strong>${h(item.label)}</strong>${numeric}</div>${bar}${detail}</div>
     </div>`;
   }).join("\n");
   let visual;
+  const CROSS = .15;
   if (type === "figure") {
     const frames = scene.visual.frames;
     const labeled = frames.some(frame => frame.label);
+    // 图解状态在切换的那一拍前后各 0.15 秒交叉淡化，中点正好是拍点；最后一个状态不淡出。
     const states = frames.map((frame, i) => {
-      const start = Math.round(frame.at * 30);
-      const end = Math.round((frames[i + 1]?.at ?? scene.seconds) * 30);
+      const start = i === 0 ? 0 : Math.max(0, frame.at - CROSS);
+      const end = Math.round((frames[i + 1]?.at ?? scene.seconds) * 30) / 30 + (i + 1 < frames.length ? CROSS : 0);
       const art = frame.imageSvg ? inlineSvg(frame.imageSvg, `${node}-${i + 1}`, "figure-art") : `<img alt="" src="${imageUrl(frame.image)}">`;
-      return `<figure id="${node}-frame-${i + 1}" class="clip figure-state" data-start="${start / 30}" data-duration="${(end - start) / 30}" data-track-index="1">
+      return `<figure id="${node}-frame-${i + 1}" class="clip figure-state" data-start="${start}" data-duration="${(end - start).toFixed(3)}" data-track-index="${i + 1}" style="--hold:${(end - start - .3).toFixed(3)}s">
         ${art}${frame.label ? `<figcaption>${h(frame.label)}</figcaption>` : ""}
       </figure>`;
     });
@@ -299,6 +299,9 @@ ${night ? motionNightCss(scene) : ""}  </style>
     const image = scene.visual.image ? (scene.visual.imageSvg ? inlineSvg(scene.visual.imageSvg, node, "illustration") : `<img class="illustration" alt="" src="${imageUrl(scene.visual.image)}">`) : "";
     visual = `${image}${axis}<div class="diagram">${rows}</div>`;
   }
+  // 字幕在最后一个条目到位之后浮现；片头第一镜全部直接可见。
+  const lastEntrance = type === "figure" ? scene.visual.frames[scene.visual.frames.length - 1].at : Math.max(...rowBeats);
+  const captionAt = Math.min(Math.max(.4, lastEntrance + .2), Math.max(.3, scene.seconds - 1.2));
   return `<template>
   <style>
     @font-face { font-family: FilmChinese; src: local("Microsoft YaHei"), local("Microsoft YaHei UI"), local("Noto Sans CJK SC"), local("PingFang SC"); }
@@ -315,12 +318,20 @@ ${night ? motionNightCss(scene) : ""}  </style>
     .figure-state img, .figure-state svg { display:block; width:100%; height:100%; object-fit:contain; }
     .figure-stage.labeled img, .figure-stage.labeled svg { height:calc(100% - 86px); }
     .figure-state figcaption { position:absolute; bottom:0; width:100%; font-size:40px; line-height:1.15; color:var(--accent); text-wrap:balance; }
+    .figure-state:first-child { animation:fadeout-${scene.id} .3s ease-in var(--hold) forwards; }
+    .figure-state ~ .figure-state { animation:fadein-${scene.id} .3s ease-out both, fadeout-${scene.id} .3s ease-in var(--hold) forwards; }
+    .figure-state:last-child { animation:none; }
+    .figure-state ~ .figure-state:last-child { animation:fadein-${scene.id} .3s ease-out both; }
+    @keyframes fadein-${scene.id} { from { opacity:0 } to { opacity:1 } }
+    @keyframes fadeout-${scene.id} { from { opacity:1 } to { opacity:0 } }
     .diagram { display:grid; gap:18px; }
     .diagram-row { position:relative; }
     .cell { position:relative; padding:18px 22px; border-left:6px solid var(--accent); background:var(--pale); }
     .steps .diagram-row ~ .diagram-row .cell, .compare .diagram-row ~ .diagram-row .cell,
-    .bars .diagram-row ~ .diagram-row .reading, .bars .diagram-row ~ .diagram-row .detail { animation:arrive-${scene.id} .4s ease-out var(--beat) both; }
-    @keyframes arrive-${scene.id} { from { opacity:0 } to { opacity:1 } }
+    .bars .diagram-row ~ .diagram-row .reading, .bars .diagram-row ~ .diagram-row .detail { animation:pop-${scene.id} .36s cubic-bezier(.2,.8,.2,1) var(--beat) both; }
+    .hero .diagram-row ~ .diagram-row .cell { animation-name:lift-${scene.id}; }
+    @keyframes pop-${scene.id} { from { opacity:0; transform:translateX(-26px) } to { opacity:1; transform:none } }
+    @keyframes lift-${scene.id} { from { opacity:0; transform:translateY(26px) } to { opacity:1; transform:none } }
     .steps .cell { margin-left:calc(var(--n) * 17px); }
     .compare .cell { padding:20px 26px; background:transparent; border-top:2px solid var(--accent); border-left:0; }
     .compare .diagram-row:nth-child(2) .cell { background:var(--pale); }
@@ -331,7 +342,7 @@ ${night ? motionNightCss(scene) : ""}  </style>
     .bars .cell { border:0; padding:8px 0; background:transparent; }
     .scale { display:flex; justify-content:space-between; font-size:34px; font-variant-numeric:tabular-nums; padding-bottom:6px; border-bottom:2px solid var(--pale); margin-bottom:12px; }
     .track { height:18px; background:var(--pale); margin-top:8px; }
-    .fill { background:var(--accent); height:100%; transform-origin:left; animation:measure-${scene.id} .8s ease-out var(--beat) both; }
+    .fill { background:var(--accent); height:100%; transform-origin:left; animation:measure-${scene.id} .7s ease-out var(--beat) both; }
     @keyframes measure-${scene.id} { from { transform:scaleX(0) } to { transform:scaleX(1) } }
     .hero .illustration { flex:0 1 760px; min-height:440px; height:auto; margin:0 0 26px; }
     .hero .diagram { grid-auto-flow:column; grid-auto-columns:1fr; gap:14px; }
@@ -344,9 +355,16 @@ ${night ? motionNightCss(scene) : ""}  </style>
     .hero .caption { margin-top:24px; }
     .caption { font-size:48px; line-height:1.45; margin:36px 0 0; max-width:840px; overflow-wrap:anywhere; }
     .credit { position:absolute; bottom:172px; left:108px; right:132px; font-size:28px; color:${theme.accent}; }
-${night ? nightCss(scene) : ""}  </style>
+${night ? nightCss(scene) : ""}${opening ? "" : `    .heading { animation:rise-${scene.id} .46s cubic-bezier(.2,.75,.2,1) both; }
+    .rule { transform-origin:left; animation:draw-${scene.id} .5s cubic-bezier(.2,.75,.2,1) .06s both; }
+    .illustration { transform-origin:50% 50%; animation:settle-${scene.id} .55s ease-out both; }
+    .caption { animation:rise-${scene.id} .4s ease-out var(--caption-at) both; }
+    @keyframes rise-${scene.id} { from { opacity:0; transform:translateY(34px) } to { opacity:1; transform:none } }
+    @keyframes draw-${scene.id} { from { transform:scaleX(0) } to { transform:scaleX(1) } }
+    @keyframes settle-${scene.id} { from { opacity:0; transform:scale(1.04) } to { opacity:1; transform:none } }
+`}  </style>
   <div id="root" data-look="${look}" data-composition-id="${node}" data-no-timeline data-width="1080" data-height="1920">
-    <main class="sheet ${type}${hero ? " hero" : ""}">
+    <main class="sheet ${type}${hero ? " hero" : ""}" style="--caption-at:${captionAt.toFixed(3)}s">
       <h1 class="heading">${h(scene.headline)}</h1><div class="rule"></div>
       ${visual}
       <p class="caption">${h(scene.caption)}</p>
@@ -357,16 +375,48 @@ ${night ? nightCss(scene) : ""}  </style>
 </template>\n`;
 }
 
+// 这一镜里条目入场或图解状态切换开始的时刻，算法和卡片里的一致；音效和封面都靠它。
+export function entrances(scene) {
+  const { type, items = [] } = scene.visual;
+  if (type === "figure") return scene.visual.frames.slice(1).map(frame => frame.at);
+  if (!["steps","bars","compare"].includes(type) || items.length < 2) return [];
+  const nominal = Math.min(scene.seconds * .56, 3.5) / (items.length - 1);
+  return items.slice(1).map((_, i) => {
+    const target = nominal * (i + 1);
+    const hit = scene.beats?.length ? scene.beats.find(value => value >= target - .03) : undefined;
+    return hit != null && hit <= scene.seconds - .4 ? hit : target;
+  });
+}
+
+export const lastEntrance = scene => Math.max(0, ...entrances(scene));
+
+// 随包合成的两声音效，由 project.mjs 复制进工程；开了 film.sfx 才用。
+export const SFX_DIR = ".knowledge-video/sfx";
+export const SFX_FILES = ["tick.wav", "whoosh.wav"];
+
 export function indexHtml(film, seconds, score) {
   const lastFrame = Math.round(seconds * 30);
   let frame = 0;
   const clips = [];
+  const cues = [];
   for (const scene of film.scenes) {
     if (frame >= lastFrame) break;
     const start = frame / 30;
     const duration = Math.min(Math.round(scene.seconds * 30), lastFrame - frame);
     clips.push(`    <div id="host-${scene.id}" class="clip" data-composition-id="shot-${scene.id}" data-composition-src="compositions/${scene.id}.html" data-start="${start}" data-duration="${duration / 30}" data-track-index="0" data-track-kind="graphics" data-width="1080" data-height="1920"></div>`);
+    cues.push({ start, scene });
     frame += duration;
+  }
+  const effects = [];
+  if (film.sfx) {
+    // 划音提前 0.12 秒起，它的峰正好落在切换那一帧；轻点压在条目入场的拍上。
+    const place = (file, at, length, volume, lane) => `    <audio id="sfx-${effects.length + 1}" class="clip" src="${SFX_DIR}/${file}" data-start="${at}" data-duration="${length}" data-track-index="${lane}" data-volume="${volume}"></audio>`;
+    cues.forEach(({ start, scene }, i) => {
+      if (i && start >= 0.12) effects.push(place("whoosh.wav", (start - 0.12).toFixed(3), 0.3, 0.34, 30));
+      for (const at of entrances(scene)) {
+        if (start + at < seconds) effects.push(place("tick.wav", (start + at).toFixed(3), 0.1, 0.6, 31));
+      }
+    });
   }
   const audio = [];
   if (film.music) audio.push(`    <audio id="music" class="clip" src="${imageUrl(film.music)}" data-start="0" data-duration="${seconds}" data-track-index="1" data-volume="${film.narration ? 0.12 : 0.35}"></audio>`);
@@ -377,11 +427,11 @@ export function indexHtml(film, seconds, score) {
   if (film.narration) audio.push(`    <audio id="narration" class="clip" src="${imageUrl(film.narration)}" data-start="0" data-duration="${seconds}" data-track-index="2" data-volume="1"></audio>`);
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><title>${escapeHtml(film.title)}</title>
-  <style>*{box-sizing:border-box}html,body,#film{margin:0;width:1080px;height:1920px;overflow:hidden}#film{position:relative}#film > .clip{position:absolute;inset:0}</style>
-${film.scenes.some(scene => scene.visual.camera) ? '  <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>\n' : ""}</head><body>
+  <style>*{box-sizing:border-box}html,body,#film{margin:0;width:1080px;height:1920px;overflow:hidden}#film{position:relative}#film > .clip{position:absolute;inset:0}</style></head><body>
   <div id="film" data-composition-id="main" data-no-timeline data-width="1080" data-height="1920" data-start="0" data-duration="${seconds}" data-fps="30">
 ${clips.join("\n")}
 ${audio.join("\n")}
+${effects.join("\n")}
   </div>
 </body></html>\n`;
 }
