@@ -114,8 +114,14 @@ function ffmpegProbe(args, env) {
   return probe.stderr;
 }
 
+// 整体响度（LUFS）；量不出来按 -20 算。
+export function loudnessOf(file) {
+  const found = [...ffmpegProbe(["-i", file, "-af", "ebur128"], mediaEnvironment()).matchAll(/I:\s*(-?[\d.]+)\s*LUFS/g)];
+  return found.length ? Number(found[found.length - 1][1]) : -20;
+}
+
 // 有配音时量出人声的响度和说话的区段，给配乐写一条音量轨：说话时比人声低 11 dB；
-// 停顿超过 1.3 秒才回升到比人声低 5 dB（更短的空隙保持压低，免得配乐在句间喘气）。
+// 停顿超过 1.3 秒才回升到比人声低 5 dB（更短的空隙保持压低，免得配乐在句间喘气）。track.lufs 是配乐自己的响度。
 export function ducking(narration, narrationSeconds, seconds, track) {
   const env = mediaEnvironment();
   const levelText = ffmpegProbe(["-i", narration, "-af", "volumedetect,ebur128"], env);

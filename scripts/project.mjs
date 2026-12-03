@@ -5,8 +5,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { indexHtml, sceneHtml, lastEntrance, FONT_DIR, FONT_FILES, MUSIC_DIR, SFX_DIR, SFX_FILES } from "./scene.mjs";
 import { mediaEnvironment } from "./media-env.mjs";
-import { ducking, resolveScore, snapToGrid } from "./score.mjs";
+import { ducking, loudnessOf, resolveScore, snapToGrid } from "./score.mjs";
 import { ensureAssets } from "./assets.mjs";
+import { analyzeBeats } from "./beats.mjs";
 
 function requireValue(test, message) {
   if (!test) throw new Error(message);
@@ -183,35 +184,70 @@ function validate(project, film, assets, note) {
       if (visual.type === "bars") requireValue(Number.isFinite(item.value) && item.value >= 0, issue("条形图 value 必须为非负有限数值。"));
     }
   }
-  // 配乐：没写就按主题从随包曲库选一首。没有配音时，镜头的结束和入场按它的小节线、拍点对齐；有配音时人声是时钟，时长照手写的走。
+  // 自带曲子：没有配音时先量它的拍点，可靠就让镜头的结束和入场对齐它的小节线和拍点；量不出来就只当铺底。
+  const music = resolveMusic(project, film);
+  if (music && !film.narration) {
+    try {
+      const grid = analyzeBeats(music.local);
+      // lag 是把跟拍得到的拍点挪到鼓点攻击上的修正量，拍点和小节线都要加上它。
+      const played = times => times.filter(time => time + grid.lag >= music.start - 0.02).map(time => +(time + grid.lag - music.start).toFixed(4));
+      if (grid.usable) {
+        snapToGrid(film, { beats: played(grid.beats), bars: played(grid.bars) });
+        music.bpm = grid.bpm;
+        note("自带配乐 " + Number(grid.bpm).toFixed(1) + " BPM，拍点可靠，镜头已对小节线。");
+      } else {
+        note("自带配乐" + (grid.bpm == null ? "的拍点没量出来（" + grid.reason + "）" : "约 " + Number(grid.bpm).toFixed(1) + " BPM，但拍点不稳") + "，镜头时长按手写的走，它只当铺底。");
+      }
+    } catch (error) {
+      note("自带配乐的拍点没量出来，镜头时长按手写的走：" + error.message);
+    }
+  }
+  // 配乐：没写 music 就按主题从随包曲库选一首。没有配音时，镜头的结束和入场按它的小节线、拍点对齐；有配音时人声是时钟，时长照手写的走。
   const score = resolveScore(film, frames, assets, note);
   if (score && !film.narration) snapToGrid(film, score);
   frames = film.scenes.reduce((sum, scene) => sum + Math.round(scene.seconds * 30), 0);
   requireValue(frames >= 15 * 30 && frames <= 90 * 30, "分镜时长须在 15–90 秒内，当前为 " + (frames / 30) + " 秒。");
   let narration;
-  for (const key of ["music", "narration"]) {
-    if (film[key] == null) continue;
-    requireValue(text(film[key]), key + " 应为工程内音频文件的相对路径。");
-    const local = projectFile(project, film[key]);
-    if (key === "narration") {
-      const probe = spawnSync("ffprobe", ["-v","error","-select_streams","a:0","-show_entries","stream=codec_type,duration:format=duration","-of","json",local], {env:mediaEnvironment(), encoding:"utf8", windowsHide:true});
-      if (probe.error) throw probe.error;
-      requireValue(probe.status === 0, "无法打开旁白音频：" + probe.stderr.trim());
-      const metadata = JSON.parse(probe.stdout);
-      const track = metadata.streams?.[0];
-      const length = Number(track?.duration) || Number(metadata.format?.duration);
-      requireValue(track?.codec_type === "audio" && Number.isFinite(length) && length > 0, "旁白文件缺少可读取的音轨或时长。");
-      requireValue(length <= (frames + 1) / 30, "旁白长于影片，请调整分镜时长或重新对齐旁白。");
-      narration = { file: local, seconds: length };
-    }
-    film[key] = film[key].replaceAll("\\", "/");
+  if (film.narration != null) {
+    requireValue(text(film.narration), "narration 应为工程内音频文件的相对路径。");
+    const file = projectFile(project, film.narration), seconds = audioSeconds(file, "旁白音频");
+    requireValue(seconds <= (frames + 1) / 30, "旁白长于影片，请调整分镜时长或重新对齐旁白。");
+    narration = { file, seconds };
+    film.narration = film.narration.replaceAll("\\", "/");
   }
-  // 配音和随包配乐同时有：量出人声的区段，说话时压低配乐。
-  if (score && narration) score.duck = ducking(narration.file, narration.seconds, frames / 30, score);
-  return { seconds: frames / 30, score };
+  if (music) {
+    requireValue(music.seconds - music.start >= frames / 30 - 1, "自带配乐从第 " + music.start + " 秒起只剩 " + (music.seconds - music.start).toFixed(1) + " 秒，比影片短；换 start、换曲子，或缩短分镜。");
+    if (!music.mute) music.volume = +(Math.min(3.98, Math.max(0.03, 10 ** ((-16 - loudnessOf(music.local)) / 20)))).toFixed(4);
+  }
+  // 配音和配乐同时有：量出人声的区段，说话时压低配乐。
+  if (narration && score) score.duck = ducking(narration.file, narration.seconds, frames / 30, score);
+  if (narration && music && !music.mute) music.duck = ducking(narration.file, narration.seconds, frames / 30, { lufs: loudnessOf(music.local) });
+  return { seconds: frames / 30, score, music };
 }
 
-function sourceNotes(film, score) {
+// film.music 可以是一个路径，或者 { file, start, mute }：start 是从曲子的第几秒开始放；mute 表示只借它的拍点，不把声音放进成片。
+function resolveMusic(project, film) {
+  if (film.music == null) return null;
+  const spec = typeof film.music === "string" ? { file: film.music } : film.music;
+  requireValue(spec && typeof spec === "object" && text(spec.file) && (spec.start == null || Number.isFinite(spec.start) && spec.start >= 0) && (spec.mute == null || typeof spec.mute === "boolean"), "music 应为工程内音频的相对路径，或 { file, start, mute } 这样的对象。");
+  const local = projectFile(project, spec.file);
+  const seconds = audioSeconds(local, "配乐");
+  return { file: spec.file.replaceAll("\\", "/"), local, seconds, start: spec.start || 0, mute: Boolean(spec.mute) };
+}
+
+// 量音频文件的时长；打不开或没有音轨时报错。
+function audioSeconds(file, what) {
+  const probe = spawnSync("ffprobe", ["-v","error","-select_streams","a:0","-show_entries","stream=codec_type,duration:format=duration","-of","json",file], {env:mediaEnvironment(), encoding:"utf8", windowsHide:true});
+  if (probe.error) throw probe.error;
+  requireValue(probe.status === 0, "无法打开" + what + "：" + probe.stderr.trim());
+  const metadata = JSON.parse(probe.stdout);
+  const track = metadata.streams?.[0];
+  const length = Number(track?.duration) || Number(metadata.format?.duration);
+  requireValue(track?.codec_type === "audio" && Number.isFinite(length) && length > 0, what + "文件缺少可读取的音轨或时长。");
+  return length;
+}
+
+function sourceNotes(film, score, music) {
   const blocks = ["# " + film.title + " · 出处与镜头", ""];
   let startFrame = 0;
   const timestamp = frame => {
@@ -264,6 +300,12 @@ function sourceNotes(film, score) {
       "- 取原曲 " + score.excerpt.from + " 起约 " + score.excerpt.length + " 秒，截短并把响度调到 " + score.lufs + " LUFS，其余未改动。",
       "- 发布时把第一行署名原样写进视频简介或文案末尾。", "");
   }
+  if (music) {
+    blocks.push("## 配乐", "",
+      "- 自带曲子 `" + music.file + "`，使用条件由使用者自己确认。" + (music.bpm ? "量得 " + Number(music.bpm).toFixed(1) + " BPM，镜头已按它的小节线对齐。" : ""),
+      music.mute ? "- 成片里没有这首曲子的声音。发布时在平台里添加这首曲子，让曲子从第 " + music.start + " 秒开始（镜头已经按它的拍点对齐）。"
+                  : "- 从曲子的第 " + music.start + " 秒开始放，音量已调到和其他成片一致，结尾两秒淡出。", "");
+  }
   if (film.sfx) blocks.push("## 音效", "", "- 镜头切换的划音和条目入场的轻点由随包脚本合成（`assets/sfx/`），不是采样，没有版权问题。", "");
   return blocks.join("\n");
 }
@@ -284,15 +326,15 @@ export function prepareProject(project, mode) {
   const assets = look === "night" || film.score !== "none" ? ensureAssets({ log: line => notes.push(line) }) : { root: null };
   const fonts = Boolean(assets.root);
   if (look === "night" && !fonts) notes.push("随包字体没取到，这次夜景用本机字体。");
-  const { seconds, score } = validate(project, film, assets.root, line => notes.push(line));
+  const { seconds, score, music } = validate(project, film, assets.root, line => notes.push(line));
   if (look === "night" && fonts) copyFonts(project, assets.root);
   if (score) copyScore(project, score, assets.root);
   if (film.sfx) copySoundEffects(project);
   const manifestPath = path.join(project, ".knowledge-video", "generated.json");
   const previous = existsSync(manifestPath) ? readJson(manifestPath) : {};
   const files = new Map([
-    ["index.html", indexHtml(film, seconds, score)],
-    ["SOURCES.md", sourceNotes(film, score)],
+    ["index.html", indexHtml(film, seconds, score, music)],
+    ["SOURCES.md", sourceNotes(film, score, music)],
     ...film.scenes.map((scene, i) => ["compositions/" + scene.id + ".html", sceneHtml(scene, film.byline, look, i === 0, fonts)]),
   ]);
   const next = { ...previous };
@@ -317,7 +359,7 @@ export function prepareProject(project, mode) {
     const saved = lstatSync(target, { throwIfNoEntry: false });
     // A buyer's custom root or occupied filename continues through the range renderer.
     if (!saved || (saved.isFile() && previous[name] && sha(readFileSync(target)) === previous[name])) {
-      const contents = indexHtml(film, Math.min(15, seconds), score);
+      const contents = indexHtml(film, Math.min(15, seconds), score, music);
       const hash = sha(contents);
       if (!saved || hash !== previous[name]) {
         if (saved) atomicWrite(target, contents);
@@ -332,5 +374,5 @@ export function prepareProject(project, mode) {
   // The cover is the opening shot after all of its rows have arrived and settled.
   const coverAt = Math.min(Math.max(0.5, lastEntrance(film.scenes[0]) + 0.45), Math.min(film.scenes[0].seconds - 0.2, seconds));
   // 配音和随包配乐混在一起时，成片要过一遍响度归一。
-  return { seconds, coverAt, files: [...files.keys()], changes: writes, previewEntry, mixed: Boolean(score?.duck), notes };
+  return { seconds, coverAt, files: [...files.keys()], changes: writes, previewEntry, mixed: Boolean(score?.duck || music?.duck), notes };
 }

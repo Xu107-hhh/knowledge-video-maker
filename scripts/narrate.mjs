@@ -97,16 +97,20 @@ async function mimoSpeech(segments) {
 }
 
 // edge-tts：Edge 浏览器"大声朗读"用的在线语音，免费、音色自然，但不是微软的官方开放接口。
-// 它是 Python 包，这里用 uv 临时拉起来跑，不往系统里装东西。
+// 它是 Python 包，这里用 uv 临时拉起来跑，不往系统里装东西。机器上跑不了时返回 null。
+function edgeRunner(env) {
+  const works = command => { try { spawnSync(command, ["--version"], {env, windowsHide:true, stdio:"ignore"}); } catch { return false; } return spawnSync(command, ["--version"], {env, windowsHide:true}).status === 0; };
+  if (works("uvx")) return { run:"uvx", lead:["edge-tts"] };
+  if (works("edge-tts")) return { run:"edge-tts", lead:[] };
+  return null;
+}
+
 async function edgeSpeech(segments, env) {
   const voice = process.env.EDGE_TTS_VOICE?.trim() || "zh-CN-XiaoxiaoNeural";
   const rate = process.env.EDGE_TTS_RATE?.trim() || "+0%";
-  const present = command => { try { spawnSync(command, ["--version"], {env, windowsHide:true, stdio:"ignore"}); return true; } catch { return false; } };
-  const uvx = present("uvx") && spawnSync("uvx", ["--version"], {env, windowsHide:true}).status === 0;
-  const direct = !uvx && present("edge-tts") && spawnSync("edge-tts", ["--version"], {env, windowsHide:true}).status === 0;
-  if (!uvx && !direct) throw Error("edge-tts 需要先安装 uv（https://docs.astral.sh/uv/），或者在 Python 里执行 pip install edge-tts；也可以改用其他音色来源。");
-  const run = uvx ? "uvx" : "edge-tts";
-  const runner = {...env, ...(uvx && !env.UV_INDEX_URL ? {UV_INDEX_URL:"https://pypi.tuna.tsinghua.edu.cn/simple"} : {})};
+  const runner = edgeRunner(env);
+  if (!runner) throw Error("edge-tts 需要先安装 uv（https://docs.astral.sh/uv/），或者在 Python 里执行 pip install edge-tts；也可以改用其他音色来源。");
+  const runnerEnv = {...env, ...(runner.run === "uvx" && !env.UV_INDEX_URL ? {UV_INDEX_URL:"https://pypi.tuna.tsinghua.edu.cn/simple"} : {})};
   const sounds = [];
   for (const segment of segments) {
     if (!segment.text) {
@@ -116,7 +120,7 @@ async function edgeSpeech(segments, env) {
     const text = path.join(os.tmpdir(), "knowledge-video-" + randomUUID() + ".txt"), media = text + ".mp3";
     writeFileSync(text, segment.text, "utf8");
     try {
-      execute(run, [...(uvx ? ["edge-tts"] : []), "--voice",voice,"--rate="+rate,"--file",text,"--write-media",media], undefined, runner);
+      execute(runner.run, [...runner.lead, "--voice",voice,"--rate="+rate,"--file",text,"--write-media",media], undefined, runnerEnv);
       sounds.push(readBytes(media).toString("base64"));
     } catch (error) {
       throw Error(segment.name + " 的 edge-tts 合成失败：" + error.message);
@@ -195,9 +199,11 @@ async function main() {
   const lines = segments.map(segment => segment.text);
   if (!lines.some(Boolean)) throw Error("请填写至少一镜的 voiceover 或 caption。");
   const env = mediaEnvironment();
-  const {voice, sounds} = engine === "--mimo" ? await mimoSpeech(segments)
-    : engine === "--edge" ? await edgeSpeech(segments, env)
-    : engine === "--api" ? await compatibleSpeech(segments)
+  // 不指定来源时优先用 edge-tts（自然、免费），机器上跑不了就退回 Windows 自带的语音。
+  const chosen = engine || (edgeRunner(env) ? "--edge" : "");
+  const {voice, sounds} = chosen === "--mimo" ? await mimoSpeech(segments)
+    : chosen === "--edge" ? await edgeSpeech(segments, env)
+    : chosen === "--api" ? await compatibleSpeech(segments)
     : windowsSpeech(lines, env);
   const track = Buffer.alloc(total * 2);
   for (const [i, segment] of segments.entries()) {
@@ -240,7 +246,7 @@ async function main() {
     writeFileSync(temp,output,{flag:"wx"});
     renameSync(temp,dest);
   } else if (!output.equals(readFileSync(dest))) throw Error("旁白路径已被其他文件占用。");
-  console.log((engine ? "云端音色：" : "离线音色：") + voice + "\n在 film.json 顶层设置 " + JSON.stringify({narration:relative}));
+  console.log((chosen ? "云端音色：" : "离线音色：") + voice + "\n在 film.json 顶层设置 " + JSON.stringify({narration:relative}));
 }
 
 try { await main(); } catch(error) {console.error(error.message); process.exitCode=1;}

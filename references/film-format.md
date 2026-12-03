@@ -10,9 +10,9 @@
 | `scenes` | 每镜含 `id`、`seconds`、`headline`、`caption`、`sourceIds` 和 `visual`。镜头 ID 用英文小写和连字符，后续改稿沿用。时长相加为 15–90 秒，默认按 60–90 秒编排；开头 15 秒应构成可独立观看的样片，不足 15 秒的短片样片即全片。用随包配乐且没有配音时，每镜的结束会对齐到配乐的小节线（最多比手写的短半秒，加长不设限），条目入场和 `figure` 状态落在拍点上；写 `score: "none"`、加 `narration` 或用 `music` 时按手写时长，见 [随包配乐](music.md)。 |
 | `sourceIds` | 引用本期来源 ID 的数组。情景设定、自编算例可用空数组，并在字幕说明。 |
 | `visual` | 卡片或图表使用 `type` 和 `items`。每项有短 `label` 和可选 `detail`。`steps` 展示因果步骤，`compare` 对照两种情形。`bars` 的 `value` 填同单位非负数，刻度根据本镜最大值计算；请在标签或详情写出单位。 |
-| `music` | 可选。工程目录内音频的相对路径，自带配乐时用，保留权利人给出的署名和使用条件。自带音乐不卡点，这时不写 `score`。 |
+| `music` | 可选。自带配乐：工程内音频的相对路径，或 `{ "file": "assets/bgm.mp3", "start": 12, "mute": false }`（`start` 是从曲子第几秒开始放，`mute` 只借拍点不出声）。渲染前自动量拍点，可靠就卡点；使用条件由使用者确认。自带音乐时不写 `score`。 |
 | `score` | 可选。随包曲库的曲目编号（如 `"eclipse"`）、`"none"`（不加配乐），或不写（按主题自动选一首）。曲库、署名要求和时长怎么跟着小节线走，见 [随包配乐](music.md)。 |
-| `narration` | 可选。与整片时间轴对齐的旁白音频相对路径，按实际音长编排。渲染时旁白增益 1.0。同用自带 `music` 时配乐增益为 0.12；同用随包 `score` 时配乐自动压低（说话时比人声低约 11 dB，长停顿回升），成片响度归一到 −16 LUFS。 |
+| `narration` | 可选。与整片时间轴对齐的旁白音频相对路径，按实际音长编排。渲染时旁白增益 1.0；同用配乐（自带 `music` 或随包 `score`）时配乐自动压低（说话时比人声低约 11 dB，长停顿回升），成片响度归一到 −16 LUFS。 |
 | `sfx` | 可选，`true` 或 `false`。`true` 时加两声合成的音效：镜头切换前的划音（峰落在切换那一帧）、条目入场和图解状态切换时的轻点。默认不加，见 [画面动效和音效](#画面动效和音效)。 |
 | `scenes[].voiceover` | 可选。该镜的口语台词。有声版在生成旁白和逐镜出处中使用；它与屏上 `caption` 可以不同。 |
 | `visual.type = "motion"` | 用 `video` 指向本地已获准使用的动态素材，短标注 `label` 可省略。整镜以静音素材演示连续过程，声音由整片旁白或配乐独立提供。 |
@@ -89,7 +89,16 @@
 
 `start` 和 `end` 从该镜开始计秒，按 30 fps 对齐，字幕按顺序填写。手机上建议一两行，可在中文标点后加换行 `\n`，让语意完整的短语留在同一行。可用 `emphasis` 为原字幕中的一小段上色。可选 `focus` 用三个百分比记录焦点的圆心横向坐标、纵向坐标和直径，直径以画板宽度为基准。坐标基于最终可见的画板，推近素材后用成片抽帧确认位置。高亮随相应字幕出现。
 
-旁白直接朗读字幕时，在 Windows 运行 `node scripts/narrate.mjs "工程目录" --subtitles`。有分句的镜头按各句时间合成，空档保持安静。其他镜头仍按 `voiceover` 或 `caption` 合成。读长超过允许范围时会报出镜头及第几句，此时缩短句子或增加时间。将生成的 WAV 路径填入顶层 `narration`。导入现成音频时直接填写该音轨路径。
+旁白直接朗读字幕时，在 Windows 运行 `node scripts/narrate.mjs "工程目录" --subtitles`。有分句的镜头按各句时间合成，空档保持安静。其他镜头仍按 `voiceover` 或 `caption` 合成。读长超过允许范围时会报出镜头及第几句，此时缩短句子或增加时间。将生成的 WAV 路径填入顶层 `narration`。导入现成音频时直接填写该音轨路径。旁白总长须为 15–90 秒。
+
+想要更自然的音色，有四个来源，同一部片只选一个。不加参数时，机器上能跑 edge-tts 就用它，不能就退回 Windows 自带的语音：
+
+| 写法 | 来源 | 说明 |
+| --- | --- | --- |
+| 不加参数 | Windows 自带的中文语音 | 离线、免费，听感偏机械。 |
+| `--edge` | edge-tts，Edge 浏览器“大声朗读”的在线语音 | 免费、自然。默认音色 `zh-CN-XiaoxiaoNeural`，`EDGE_TTS_VOICE` 换音色，`EDGE_TTS_RATE` 调语速（如 `+10%`）。需要机器上有 uv（<https://docs.astral.sh/uv/>）或装了 edge-tts。它是非官方接口，商用条款不明，正式商用的片子换别的来源。 |
+| `--mimo` | 小米 MiMo | 见下文。 |
+| `--api` | 任何 OpenAI 兼容的语音接口，例如阿里云百炼 | 在环境里配置 `TTS_BASE_URL`、`TTS_API_KEY`、`TTS_MODEL`，音色用 `TTS_VOICE`（默认 `Cherry`）。按各家的计费付费，第一次用先试一镜。 |
 
 选择小米 MiMo 配音时，在当前环境配置 `MIMO_API_KEY`，再运行 `node scripts/narrate.mjs "工程目录" --subtitles --mimo`。脚本将口播文字发送给 `mimo-v2.5-tts`，默认使用「茉莉」，可用 `MIMO_TTS_VOICE` 指定其他官方音色 ID。按同样的字幕时间合成，错误时保留已有旁白。服务和价格以官方页面为准。 [MiMo API 文档](https://mimo.mi.com/docs/zh-CN/api/audio/tts-post) · [MiMo 定价](https://mimo.mi.com/docs/zh-CN/price/pay-as-you-go)
 

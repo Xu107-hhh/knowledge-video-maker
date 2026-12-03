@@ -1,4 +1,4 @@
 interface:
   display_name: "爆款风格 AI 知识视频一键成片 Skill"
-  short_description: "把选题或资料做成可改镜头、可回查出处的中文竖屏知识短片"
+  short_description: "把选题或资料做成带配乐卡点、可改镜头、可回查出处的中文竖屏知识短片"
   default_prompt: "使用 $knowledge-video-maker，根据我给的选题或资料直接制作一条完整的中文竖屏知识视频。"

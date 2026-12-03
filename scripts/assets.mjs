@@ -66,7 +66,7 @@ function download(env) {
     const local = process.env.KNOWLEDGE_VIDEO_ASSETS_PACKAGE;
     let tarball = local ? path.resolve(local) : path.join(work, PACK.name + "-" + PACK.version + ".tgz");
     if (!local) {
-      const pack = spawnSync(process.execPath, [npmCli(), "pack", PACK.name + "@" + PACK.version, "--pack-destination", work, "--loglevel", "error", "--fetch-retries", "1", "--fetch-retry-mintimeout", "1000", "--fetch-retry-maxtimeout", "5000", "--fetch-timeout", "20000"], { cwd: os.homedir(), env, encoding: "utf8", windowsHide: true });
+      const pack = spawnSync(process.execPath, [npmCli(), "pack", PACK.name + "@" + PACK.version, "--pack-destination", work, "--loglevel", "error", "--fetch-retries", "1", "--fetch-retry-mintimeout", "1000", "--fetch-retry-maxtimeout", "5000", "--fetch-timeout", "20000", ...(process.env.KNOWLEDGE_VIDEO_REGISTRY ? ["--registry", process.env.KNOWLEDGE_VIDEO_REGISTRY] : [])], { cwd: os.homedir(), env, encoding: "utf8", windowsHide: true });
       if (pack.error || pack.status !== 0 || !existsSync(tarball)) throw Error("npm 没有取到素材包。" + (pack.stderr?.trim() ? "npm 的报错：" + pack.stderr.trim().slice(0, 300) : ""));
     }
     const digest = createHash("sha256").update(readFileSync(tarball)).digest("hex");
