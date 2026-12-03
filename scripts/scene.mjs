@@ -60,9 +60,11 @@ export const FONT_FILES = ["NotoSerifSC-Black.woff2", "NotoSansSC-Regular.woff2"
 // 选定的随包配乐同样复制到工程的隐藏目录里。
 export const MUSIC_DIR = ".knowledge-video/music";
 const fontFace = (family, file, weight) => `    @font-face { font-family: ${family}; src: url("${FONT_DIR}/${file}") format("woff2"); font-weight: ${weight}; font-display: block; }\n`;
+// 随包字体没取到时不写 @font-face，字形直接落到后面的本机字体，不会出现等字体加载的空档。
+const fontFaces = fonts => fonts ? fontFace("FilmSerif", "NotoSerifSC-Black.woff2", 900) + fontFace("FilmSans", "NotoSansSC-Regular.woff2", 400) + fontFace("FilmSans", "NotoSansSC-Bold.woff2", 700) : "";
 
-const nightCss = scene => `
-${fontFace("FilmSerif", "NotoSerifSC-Black.woff2", 900)}${fontFace("FilmSans", "NotoSansSC-Regular.woff2", 400)}${fontFace("FilmSans", "NotoSansSC-Bold.woff2", 700)}    #root[data-look="night"] { font-family: FilmSans, FilmChinese, sans-serif; background:
+const nightCss = (scene, fonts) => `
+${fontFaces(fonts)}    #root[data-look="night"] { font-family: FilmSans, FilmChinese, sans-serif; background:
         radial-gradient(880px 600px at 88% 3%, rgba(242,193,92,.17), transparent 70%),
         radial-gradient(820px 560px at 2% 99%, rgba(72,196,182,.14), transparent 70%),
         linear-gradient(180deg, #0d1829 0%, #0a1322 55%, #070d19 100%); }
@@ -91,8 +93,8 @@ ${lookCss(scene)}`;
 
 // 动态镜头的夜景：标题和正文同样用随包字体，底色与其他镜头一致。取景框把素材自带的底色围成有意的边界。
 // 根元素上的规则写成 #root[data-look="night"]：渲染器改写选择器后，这样才稳定压过 #root。
-const motionNightCss = scene => `
-${fontFace("FilmSerif", "NotoSerifSC-Black.woff2", 900)}${fontFace("FilmSans", "NotoSansSC-Regular.woff2", 400)}${fontFace("FilmSans", "NotoSansSC-Bold.woff2", 700)}    #root[data-look="night"] { --accent-rgb: 242,193,92; font-family: FilmSans, KnowledgeChinese, "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+const motionNightCss = (scene, fonts) => `
+${fontFaces(fonts)}    #root[data-look="night"] { --accent-rgb: 242,193,92; font-family: FilmSans, KnowledgeChinese, "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
       background:
         radial-gradient(880px 600px at 88% 3%, rgba(242,193,92,.17), transparent 70%),
         radial-gradient(820px 560px at 2% 99%, rgba(72,196,182,.14), transparent 70%),
@@ -160,7 +162,7 @@ const riseCss = (scene, opening) => opening ? "" : `
     .caption { animation:rise-${scene.id} .4s ease-out .45s both; }
 `;
 
-function timedMotionScene(scene, byline, node, look, opening) {
+function timedMotionScene(scene, byline, node, look, opening, fonts) {
   const h = escapeHtml;
   const night = look === "night";
   const camera = scene.visual.camera;
@@ -205,7 +207,7 @@ ${localFont ? `    @font-face { font-family:KnowledgeChinese; font-weight:400;
       border:4px solid #ffcf88; animation:acknowledge-${scene.id} .35s ease-out both; }
     @keyframes acknowledge-${scene.id} { from { opacity:0;transform:scale(1.12); } to { opacity:1;transform:scale(1); } }
     .credit { position:absolute; left:76px; right:88px; bottom:157px; color:#9fb3be; font-size:27px; }
-${night ? motionNightCss(scene) : ""}${riseCss(scene, opening)}${camera ? `    .stage { overflow:hidden;
+${night ? motionNightCss(scene, fonts) : ""}${riseCss(scene, opening)}${camera ? `    .stage { overflow:hidden;
       mask-image:linear-gradient(transparent,#000 6%,#000 93%,transparent),
         linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent);
       mask-composite:intersect; }
@@ -234,13 +236,13 @@ ${cameraCss(scene, node, camera)}` : ""}${portrait ? `    .title { z-index:1; to
 </template>\n`;
 }
 
-export function sceneHtml(scene, byline, look = "paper", opening = false) {
+export function sceneHtml(scene, byline, look = "paper", opening = false, fonts = false) {
   const h = escapeHtml;
   const { type, items = [] } = scene.visual;
   const hero = scene.visual.layout === "hero";
   const night = look === "night";
   const node = `shot-${scene.id}`;
-  if (scene.subtitles || scene.visual.camera || scene.visual.layout === "portrait") return timedMotionScene(scene, byline, node, look, opening);
+  if (scene.subtitles || scene.visual.camera || scene.visual.layout === "portrait") return timedMotionScene(scene, byline, node, look, opening, fonts);
   if (type === "motion") {
     const label = scene.visual.label ? `<p class="label">${h(scene.visual.label)}</p>` : "";
     const video = `<video id="${node}-motion" class="clip picture" src="${imageUrl(scene.visual.video)}" muted playsinline data-start="0" data-duration="${scene.seconds}" data-track-index="1"></video>`;
@@ -252,7 +254,7 @@ export function sceneHtml(scene, byline, look = "paper", opening = false) {
     .label { position:absolute; left:88px; right:96px; top:1415px; margin:0; color:#b1ddcf; font-size:36px; line-height:1.35; }
     .caption { position:absolute; left:88px; right:96px; top:${label ? 1484 : 1440}px; margin:0; font-size:48px; line-height:1.45; }
     .credit { position:absolute; left:88px; bottom:151px; color:#afc0c2; font-size:27px; }
-${night ? motionNightCss(scene) : ""}${riseCss(scene, opening)}  </style>
+${night ? motionNightCss(scene, fonts) : ""}${riseCss(scene, opening)}  </style>
   <div id="root" data-look="${look}" data-composition-id="${node}" data-no-timeline data-width="1080" data-height="1920">
     <h1 class="title">${h(scene.headline)}</h1>
     ${night ? framedVideo(video, { left:40, top:440, width:1000, height:978 }, scene.visual.aspect) : video}
@@ -355,7 +357,7 @@ ${night ? motionNightCss(scene) : ""}${riseCss(scene, opening)}  </style>
     .hero .caption { margin-top:24px; }
     .caption { font-size:48px; line-height:1.45; margin:36px 0 0; max-width:840px; overflow-wrap:anywhere; }
     .credit { position:absolute; bottom:172px; left:108px; right:132px; font-size:28px; color:${theme.accent}; }
-${night ? nightCss(scene) : ""}${opening ? "" : `    .heading { animation:rise-${scene.id} .46s cubic-bezier(.2,.75,.2,1) both; }
+${night ? nightCss(scene, fonts) : ""}${opening ? "" : `    .heading { animation:rise-${scene.id} .46s cubic-bezier(.2,.75,.2,1) both; }
     .rule { transform-origin:left; animation:draw-${scene.id} .5s cubic-bezier(.2,.75,.2,1) .06s both; }
     .illustration { transform-origin:50% 50%; animation:settle-${scene.id} .55s ease-out both; }
     .caption { animation:rise-${scene.id} .4s ease-out var(--caption-at) both; }

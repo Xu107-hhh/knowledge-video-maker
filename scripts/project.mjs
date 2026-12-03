@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { indexHtml, sceneHtml, lastEntrance, FONT_DIR, FONT_FILES, MUSIC_DIR, SFX_DIR, SFX_FILES } from "./scene.mjs";
 import { mediaEnvironment } from "./media-env.mjs";
 import { ducking, resolveScore, snapToGrid } from "./score.mjs";
+import { ensureAssets } from "./assets.mjs";
 
 function requireValue(test, message) {
   if (!test) throw new Error(message);
@@ -34,20 +35,19 @@ function videoAspect(file) {
   return Math.abs(turn) === 90 ? height / width : width / height;
 }
 
-// 随包字体复制进工程的隐藏目录，工程复制给别人时字体跟着走。
-function copyFonts(project) {
-  const source = fileURLToPath(new URL("../assets/fonts/", import.meta.url));
+// 随包字体复制进工程的隐藏目录，工程复制给别人时字体跟着走。assets 是素材根目录。
+function copyFonts(project, assets) {
   for (const name of FONT_FILES) {
     const target = path.join(project, FONT_DIR, name);
     mkdirSync(path.dirname(target), { recursive: true });
-    if (!existsSync(target) || !statSync(target).isFile() || statSync(target).size !== statSync(path.join(source, name)).size) copyFileSync(path.join(source, name), target);
+    if (!existsSync(target) || !statSync(target).isFile() || statSync(target).size !== statSync(path.join(assets, "fonts", name)).size) copyFileSync(path.join(assets, "fonts", name), target);
   }
 }
 
 // 选定的配乐同样复制进工程的隐藏目录。
-function copyScore(project, score) {
+function copyScore(project, score, assets) {
   const target = path.join(project, MUSIC_DIR, score.file);
-  const source = fileURLToPath(new URL("../assets/music/" + score.file, import.meta.url));
+  const source = path.join(assets, "music", score.file);
   mkdirSync(path.dirname(target), { recursive: true });
   if (!existsSync(target) || !statSync(target).isFile() || statSync(target).size !== statSync(source).size) copyFileSync(source, target);
 }
@@ -106,7 +106,7 @@ function normalizeCamera(visual, duration, issue) {
   }
 }
 
-function validate(project, film) {
+function validate(project, film, assets, note) {
   requireValue(film && text(film.title), "film.json 缺少 title。");
   requireValue(film.byline == null || typeof film.byline === "string", "byline 应为字符串。");
   requireValue(film.theme == null || ["paper", "night"].includes(film.theme), "theme 只支持 paper 或 night。");
@@ -184,7 +184,7 @@ function validate(project, film) {
     }
   }
   // 配乐：没写就按主题从随包曲库选一首。没有配音时，镜头的结束和入场按它的小节线、拍点对齐；有配音时人声是时钟，时长照手写的走。
-  const score = resolveScore(film, frames);
+  const score = resolveScore(film, frames, assets, note);
   if (score && !film.narration) snapToGrid(film, score);
   frames = film.scenes.reduce((sum, scene) => sum + Math.round(scene.seconds * 30), 0);
   requireValue(frames >= 15 * 30 && frames <= 90 * 30, "分镜时长须在 15–90 秒内，当前为 " + (frames / 30) + " 秒。");
@@ -277,18 +277,23 @@ function atomicWrite(target, contents) {
 
 export function prepareProject(project, mode) {
   const film = readJson(path.join(project, "film.json"));
-  const { seconds, score } = validate(project, film);
+  const notes = [];
   // 不写主题的老工程保持纸面的原样。
   const look = film.theme || "paper";
-  if (look === "night") copyFonts(project);
-  if (score) copyScore(project, score);
+  // 夜景要用随包字体，没写 none 的配乐要用曲库：这两种情况才需要素材包；取不到也不拦着出片。
+  const assets = look === "night" || film.score !== "none" ? ensureAssets({ log: line => notes.push(line) }) : { root: null };
+  const fonts = Boolean(assets.root);
+  if (look === "night" && !fonts) notes.push("随包字体没取到，这次夜景用本机字体。");
+  const { seconds, score } = validate(project, film, assets.root, line => notes.push(line));
+  if (look === "night" && fonts) copyFonts(project, assets.root);
+  if (score) copyScore(project, score, assets.root);
   if (film.sfx) copySoundEffects(project);
   const manifestPath = path.join(project, ".knowledge-video", "generated.json");
   const previous = existsSync(manifestPath) ? readJson(manifestPath) : {};
   const files = new Map([
     ["index.html", indexHtml(film, seconds, score)],
     ["SOURCES.md", sourceNotes(film, score)],
-    ...film.scenes.map((scene, i) => ["compositions/" + scene.id + ".html", sceneHtml(scene, film.byline, look, i === 0)]),
+    ...film.scenes.map((scene, i) => ["compositions/" + scene.id + ".html", sceneHtml(scene, film.byline, look, i === 0, fonts)]),
   ]);
   const next = { ...previous };
   const changes = [];
@@ -327,5 +332,5 @@ export function prepareProject(project, mode) {
   // The cover is the opening shot after all of its rows have arrived and settled.
   const coverAt = Math.min(Math.max(0.5, lastEntrance(film.scenes[0]) + 0.45), Math.min(film.scenes[0].seconds - 0.2, seconds));
   // 配音和随包配乐混在一起时，成片要过一遍响度归一。
-  return { seconds, coverAt, files: [...files.keys()], changes: writes, previewEntry, mixed: Boolean(score?.duck) };
+  return { seconds, coverAt, files: [...files.keys()], changes: writes, previewEntry, mixed: Boolean(score?.duck), notes };
 }

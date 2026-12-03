@@ -7,18 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { prepareProject } from "./project.mjs";
 import { mediaEnvironment, requireFfmpeg } from "./media-env.mjs";
-
-function npmCli() {
-  const nodeDir = path.dirname(process.execPath);
-  const candidates = [
-    path.join(nodeDir, "node_modules/npm/bin/npm-cli.js"),
-    path.join(nodeDir, "../lib/node_modules/npm/bin/npm-cli.js"),
-    process.env.npm_execpath,
-  ];
-  const file = candidates.find(item => item && existsSync(item) && path.basename(item) === "npm-cli.js");
-  if (!file) throw Error("找不到 npm，请安装带 npm 的 Node.js 22 或更新版。");
-  return file;
-}
+import { npmCli } from "./assets.mjs";
 
 // An OS-owned local IPC name guards the editable project while the renderer is
 // reading it. The operating system releases the name if the process exits.
@@ -59,7 +48,8 @@ async function run() {
   try {
     const env = { ...mediaEnvironment(), HYPERFRAMES_PLUGIN_CWD: project, HYPERFRAMES_NO_UPDATE_CHECK: "1" };
     requireFfmpeg(env);
-    const { seconds, coverAt, changes, previewEntry, mixed } = prepareProject(project, mode);
+    const { seconds, coverAt, changes, previewEntry, mixed, notes } = prepareProject(project, mode);
+    for (const note of notes) console.error("提示：" + note);
     const out = path.join(project, "out");
     mkdirSync(out, { recursive: true });
     const partial = "out/" + mode + "-" + randomUUID() + ".mp4";

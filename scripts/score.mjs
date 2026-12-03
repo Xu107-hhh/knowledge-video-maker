@@ -1,9 +1,8 @@
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import path from "node:path";
 import { mediaEnvironment } from "./media-env.mjs";
 
-// 随包配乐。assets/music/catalog.json 记着每首的出处、拍点和小节线（相对片段开头，单位秒），曲子在同一个目录里。
-const CATALOG = new URL("../assets/music/catalog.json", import.meta.url);
 const FPS = 30;
 const UP_BIAS = 0.08; // 手写的镜头结束时间正好在两根小节线中间时，取后面那根
 const MAX_SHRINK = 0.5; // 对小节线时，一个镜头最多比手写的时长短半秒
@@ -17,19 +16,22 @@ function hash(text) {
   return [...text].reduce((sum, char) => (sum * 31 + char.codePointAt(0)) >>> 0, 7);
 }
 
-export function catalogTracks() {
-  return JSON.parse(readFileSync(CATALOG, "utf8").replace(/^\uFEFF/, "")).tracks;
-}
-
 // 选定配乐。film.music 是自带的曲子，照旧用，不卡点；film.score 是 "none"、曲库里的编号，或不写（按主题自动选一首）。
-export function resolveScore(film, frames) {
+// assets 是素材根目录；素材包没取到（assets 为 null）时自动选曲静默跳过，只在 note 里说一声，指定了编号才报错。
+export function resolveScore(film, frames, assets, note = () => {}) {
   requireValue(film.score == null || typeof film.score === "string", "score 应为曲库里的曲目编号（见 references/music.md）或 none。");
   if (film.score === "none") return null;
   if (film.music) {
     requireValue(film.score == null, "music 和 score 只写一个：自带曲子写 music，用随包曲库写 score。");
     return null;
   }
-  const catalog = JSON.parse(readFileSync(CATALOG, "utf8").replace(/^\uFEFF/, ""));
+  if (!assets) {
+    requireValue(film.score == null, "素材包没取到，用不了曲库里的曲目。联网后运行 node scripts/assets.mjs 取回素材，或把 score 写成 none。");
+    note("素材包没取到，这部片不加配乐。联网后运行 node scripts/assets.mjs 可以取回随包字体和配乐。");
+    return null;
+  }
+  // 素材包的 music/catalog.json 记着每首的出处、拍点和小节线（相对片段开头，单位秒），曲子在同一个目录里。
+  const catalog = JSON.parse(readFileSync(path.join(assets, "music", "catalog.json"), "utf8").replace(/^\uFEFF/, ""));
   const look = film.theme || "paper";
   let track;
   if (film.score == null) {
