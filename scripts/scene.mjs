@@ -57,6 +57,8 @@ const lookCss = scene => `
 // 随包字体在工程里的位置，由 project.mjs 复制过去。
 export const FONT_DIR = ".knowledge-video/fonts";
 export const FONT_FILES = ["NotoSerifSC-Black.woff2", "NotoSansSC-Regular.woff2", "NotoSansSC-Bold.woff2"];
+// 选定的随包配乐同样复制到工程的隐藏目录里。
+export const MUSIC_DIR = ".knowledge-video/music";
 const fontFace = (family, file, weight) => `    @font-face { font-family: ${family}; src: url("${FONT_DIR}/${file}") format("woff2"); font-weight: ${weight}; font-display: block; }\n`;
 
 const nightCss = scene => `
@@ -271,7 +273,10 @@ ${night ? motionNightCss(scene) : ""}  </style>
     const detail = item.detail ? `<div class="detail">${h(item.detail)}</div>` : "";
     const numeric = type === "bars" ? `<b class="reading">${h(item.value)}</b>` : "";
     const bar = type === "bars" ? `<div class="track"><div class="fill" style="width:${(item.value / max * 100).toFixed(2)}%"></div></div>` : "";
-    const beat = (Math.min(scene.seconds * .56, 3.5) * i / Math.max(1, items.length - 1)).toFixed(3);
+    // 条目依次入场。镜头里有拍点时，入场挪到它之后（或正好）的第一拍上，并给入场动画留出时间。
+    const nominal = Math.min(scene.seconds * .56, 3.5) * i / Math.max(1, items.length - 1);
+    const hit = i && scene.beats?.length ? scene.beats.find(value => value >= nominal - .03) : undefined;
+    const beat = (hit != null && hit <= scene.seconds - .4 ? hit : nominal).toFixed(3);
     // Full-length rows keep their dimensions. Only their contents animate at the beat.
     return `    <div id="${node}-item-${i + 1}" class="clip diagram-row" data-beat="${beat}" data-start="0" data-duration="${scene.seconds}" data-track-index="${i + 1}" style="--n:${i}; --beat:${beat}s">
       <div class="cell"><div class="row-title"><strong>${h(item.label)}</strong>${numeric}</div>${bar}${detail}</div>
@@ -352,7 +357,7 @@ ${night ? nightCss(scene) : ""}  </style>
 </template>\n`;
 }
 
-export function indexHtml(film, seconds) {
+export function indexHtml(film, seconds, score) {
   const lastFrame = Math.round(seconds * 30);
   let frame = 0;
   const clips = [];
@@ -365,6 +370,10 @@ export function indexHtml(film, seconds) {
   }
   const audio = [];
   if (film.music) audio.push(`    <audio id="music" class="clip" src="${imageUrl(film.music)}" data-start="0" data-duration="${seconds}" data-track-index="1" data-volume="${film.narration ? 0.12 : 0.35}"></audio>`);
+  else if (score) {
+    // 随包配乐在选曲时已经归一到 -16 LUFS，这里原速播放：开头短淡入，结尾两秒淡出。有配音时另加一条压低配乐的音量轨。
+    audio.push(`    <audio id="score" class="clip" src="${imageUrl(MUSIC_DIR + "/" + score.file)}" data-start="0" data-duration="${seconds}" data-track-index="1" data-volume="1" data-fade-in="${film.narration ? 0.5 : 0.15}" data-fade-out="2"${score.duck ? ` data-automation='${score.duck.json}'` : ""}></audio>`);
+  }
   if (film.narration) audio.push(`    <audio id="narration" class="clip" src="${imageUrl(film.narration)}" data-start="0" data-duration="${seconds}" data-track-index="2" data-volume="1"></audio>`);
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><title>${escapeHtml(film.title)}</title>

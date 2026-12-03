@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, realpathSync, renameSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, renameSync, rmSync, statSync } from "node:fs";
 import { createServer } from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -32,6 +32,23 @@ function projectLock(project) {
   });
 }
 
+// HyperFrames mixes tracks without touching loudness. A film with both voice
+// and score is mastered to -16 LUFS in two passes; video is copied untouched.
+function normalizeLoudness(file, env) {
+  const run = args => spawnSync("ffmpeg", ["-hide_banner","-nostdin","-nostats",...args], { env, encoding:"utf8", windowsHide:true });
+  const measure = run(["-i",file,"-af","loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json","-f","null","-"]);
+  const report = measure.stderr?.match(/\{\s*"input_i"[\s\S]*?\}/);
+  if (measure.error || measure.status !== 0 || !report) throw Error(measure.stderr?.trim() || measure.error?.message || "读不出响度测量结果。");
+  const m = JSON.parse(report[0]);
+  const filter = `loudnorm=I=-16:TP=-1.5:LRA=11:measured_I=${m.input_i}:measured_TP=${m.input_tp}:measured_LRA=${m.input_lra}:measured_thresh=${m.input_thresh}:offset=${m.target_offset}:linear=true`;
+  const staged = file + ".norm.mp4";
+  const apply = run(["-y","-v","error","-i",file,"-af",filter,"-c:v","copy","-c:a","aac","-b:a","192k","-movflags","+faststart",staged]);
+  const ok = !apply.error && apply.status === 0 && existsSync(staged) && statSync(staged).size;
+  if (ok) renameSync(staged, file);
+  else rmSync(staged, { force: true });
+  return { ok, detail: apply.error?.message || apply.stderr?.trim() };
+}
+
 async function run() {
   const [folder, mode] = process.argv.slice(2);
   if (!folder || !["preview", "full"].includes(mode) || process.argv.length !== 4) throw Error("用法：node film.mjs <工程目录> preview|full");
@@ -42,7 +59,7 @@ async function run() {
   try {
     const env = { ...mediaEnvironment(), HYPERFRAMES_PLUGIN_CWD: project, HYPERFRAMES_NO_UPDATE_CHECK: "1" };
     requireFfmpeg(env);
-    const { seconds, coverAt, changes, previewEntry } = prepareProject(project, mode);
+    const { seconds, coverAt, changes, previewEntry, mixed } = prepareProject(project, mode);
     const out = path.join(project, "out");
     mkdirSync(out, { recursive: true });
     const partial = "out/" + mode + "-" + randomUUID() + ".mp4";
@@ -62,6 +79,14 @@ async function run() {
     if (job.status !== 0 || !existsSync(generated) || !statSync(generated).size) throw Error("HyperFrames 未完成渲染。请处理上方错误后重试，已有成片保留。");
     const deliver = path.join(out, mode + ".mp4");
     renameSync(generated, deliver);
+    // A failed master leaves the mixed film in place; only its loudness is off.
+    if (mixed) {
+      try {
+        normalizeLoudness(deliver, env);
+      } catch (err) {
+        console.error("响度归一失败，成片保留但音量可能偏大或偏小：" + err.message + "。");
+      }
+    }
     console.log(deliver);
     // The cover is the fully revealed opening shot; a failure here must not fail the finished film.
     const cover = path.join(out, "cover.png");
