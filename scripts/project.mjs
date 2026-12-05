@@ -194,7 +194,9 @@ function validate(project, film, assets, note) {
       if (grid.usable) {
         snapToGrid(film, { beats: played(grid.beats), bars: played(grid.bars) });
         music.bpm = grid.bpm;
-        note("自带配乐 " + Number(grid.bpm).toFixed(1) + " BPM，拍点可靠，镜头已对小节线。");
+        // 强拍把握不到 1.25：四个候选相位里最像第一拍的那个只比别的高不到四分之一。拍点是准的，但分不出哪一拍是小节的开头，要说给用户听。
+        const clearDownbeat = grid.downbeatConfidence >= 1.25;
+        note("自带配乐 " + Number(grid.bpm).toFixed(1) + " BPM，拍点可靠，切点都落在拍上" + (clearDownbeat ? "，镜头已对小节线。" : "。这首曲子的重音不明显，分不出小节的第一拍，切点不一定在乐句的开头；想让卡点更明显，换个起点或换一首重音清楚的曲子。"));
       } else {
         note("自带配乐" + (grid.bpm == null ? "的拍点没量出来（" + grid.reason + "）" : "约 " + Number(grid.bpm).toFixed(1) + " BPM，但拍点不稳") + "，镜头时长按手写的走，它只当铺底。");
       }
