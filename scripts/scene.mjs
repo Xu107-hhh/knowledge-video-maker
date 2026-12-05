@@ -301,14 +301,14 @@ ${night ? motionNightCss(scene, fonts) : ""}${riseCss(scene, opening)}  </style>
     const image = scene.visual.image ? (scene.visual.imageSvg ? inlineSvg(scene.visual.imageSvg, node, "illustration") : `<img class="illustration" alt="" src="${imageUrl(scene.visual.image)}">`) : "";
     visual = `${image}${axis}<div class="diagram">${rows}</div>`;
   }
-  // 字幕在最后一个条目到位之后浮现；片头第一镜全部直接可见。
+  // 字幕在最后一个条目到位之后浮现；片头第一镜的标题、示意图和字幕直接可见，条目第二项起仍按拍点入场。
   const lastEntrance = type === "figure" ? scene.visual.frames[scene.visual.frames.length - 1].at : Math.max(...rowBeats);
   const captionAt = Math.min(Math.max(.4, lastEntrance + .2), Math.max(.3, scene.seconds - 1.2));
   return `<template>
   <style>
     @font-face { font-family: FilmChinese; src: local("Microsoft YaHei"), local("Microsoft YaHei UI"), local("Noto Sans CJK SC"), local("PingFang SC"); }
     #root { position:absolute; inset:0; box-sizing:border-box; background:${theme.paper}; color:${theme.ink};
-      font-family:FilmChinese, sans-serif; --accent:${theme.accent}; --pale:${theme.pale}; --accent-rgb:${theme.rgb}; --muted:${theme.muted}; --card:${theme.card}; }
+      font-family:FilmChinese, sans-serif; --ink:${theme.ink}; --accent:${theme.accent}; --pale:${theme.pale}; --accent-rgb:${theme.rgb}; --muted:${theme.muted}; --card:${theme.card}; }
     #root * { box-sizing:border-box }
     .sheet { position:absolute; left:108px; right:132px; top:200px; bottom:270px; display:flex; flex-direction:column; justify-content:safe center; }
     .sheet > * { flex:none; }
