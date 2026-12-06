@@ -37,7 +37,7 @@
 
 十首都取自 Scott Buckley 的曲库，CC BY 4.0，可商用，必须署名。每首是原曲进入主段后约 101 秒的一段，响度统一到约 −16 LUFS。
 
-曲库和随包字体不在技能目录里（上架平台限制整包不超过 3 MB），在素材包 `knowledge-video-maker-assets` 里，第一次用到时由 `scripts/assets.mjs` 从 npm 取回，存在用户目录。渲染时如果提示“素材包没取到”，片子照常出但不加配乐，写 `score` 指定曲目则会报错；联网后运行 `node scripts/assets.mjs` 补上。想试听，到素材包的 `assets/music/` 目录（从 npm 取回的在用户目录的 `knowledge-video-maker/assets/` 下）。
+曲库和随包字体不在技能目录里（上架平台限制整包不超过 3 MB），在素材包 `knowledge-video-maker-assets` 里，第一次用到时由 `scripts/assets.mjs` 取回（先走 npm，取不到再从 GitHub 取），存在用户目录。渲染时如果提示“素材包没取到”，片子照常出但不加配乐，写 `score` 指定曲目则会报错；联网后运行 `node scripts/assets.mjs` 补上。想试听，到素材包的 `assets/music/` 目录（从 npm 取回的在用户目录的 `knowledge-video-maker/assets/` 下）。
 
 | 编号 | 曲名 | 速度 | 拍点 | 适合的主题 | 情绪 |
 | --- | --- | --- | --- | --- | --- |

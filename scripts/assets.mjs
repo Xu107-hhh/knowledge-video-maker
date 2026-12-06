@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,8 +8,13 @@ import { gunzipSync } from "node:zlib";
 import { mediaEnvironment } from "./media-env.mjs";
 
 // 字体和配乐不放在技能里：上架平台限制单个文件不超过 512 KB、整包不超过 3 MB。
-// 第一次用到时用 npm 取这个素材包，走使用者自己配置的 npm 源；取回来的 tarball 要和这里写的 SHA-256 一致才用。
-const PACK = { name: "knowledge-video-maker-assets", version: "1.2.0", sha256: "4d130b86e5a2bd6108cf9bc18e0d11683ceede045c530a162dfaa70c173836a4" };
+// 第一次用到时取这个素材包：先走使用者自己配置的 npm 源，取不到再从 GitHub 上的发布附件取。
+// 两条路都借用使用者的 npm 客户端下载（沿用它配置的代理）；取回的 tarball 要和这里写的 SHA-256 一致才用。
+const PACK = {
+  name: "knowledge-video-maker-assets", version: "1.2.0",
+  sha256: "4d130b86e5a2bd6108cf9bc18e0d11683ceede045c530a162dfaa70c173836a4",
+  release: "https://github.com/Xu107-hhh/knowledge-video-maker-assets/releases/download/v1.2.0/knowledge-video-maker-assets-1.2.0.tgz",
+};
 const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const hasAssets = root => existsSync(path.join(root, "music", "catalog.json")) && existsSync(path.join(root, "fonts", "NotoSerifSC-Black.woff2"));
@@ -57,17 +62,60 @@ function unpack(tarball, into) {
   }
 }
 
-// 从 npm 取素材包并装进用户目录。KNOWLEDGE_VIDEO_ASSETS_PACKAGE 指向一个本地的 tarball 时不走网络（离线安装用）。
+// 用使用者的 npm 客户端把 tarball 取到 into 目录：包名走它配置的源，网址直接下载。重试和超时给得短，取不到就尽快换下一条路。
+// 使用者只在环境变量里设了代理、没有给 npm 配代理时，把它转给 npm；国内直连 GitHub 常常不通。
+// limit 是这一条路的总时限：直连 GitHub 被挂起时，npm 自己的超时参数掐不断它（实测卡了四分多钟），到点就把 npm 结束掉。
+function fetchTarball(spec, into, env, { registry = null, limit }) {
+  const read = name => env[name] ?? process.env[name];
+  const args = [npmCli(), "pack", spec, "--pack-destination", into, "--loglevel", "error", "--fetch-retries", "1", "--fetch-retry-mintimeout", "1000", "--fetch-retry-maxtimeout", "5000", "--fetch-timeout", "20000"];
+  if (registry) args.push("--registry", registry);
+  if (!["npm_config_proxy", "npm_config_https_proxy"].some(name => read(name))) {
+    const proxy = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"].map(read).find(Boolean);
+    if (proxy) args.push("--proxy", proxy);
+  }
+  const run = spawnSync(process.execPath, args, { cwd: os.homedir(), env, encoding: "utf8", windowsHide: true, timeout: limit });
+  const why = run.error?.code === "ETIMEDOUT" ? Math.round(limit / 1000) + " 秒内没有取完" : run.error?.message || brief(run.stderr) || "";
+  return { ok: !run.error && run.status === 0, why };
+}
+
+// npm 的报错动辄一屏堆栈，给人看的只留错误代码和一句摘要。
+function brief(stderr) {
+  const text = (stderr || "").split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const code = (text.join("\n").match(/npm error code (\w+)/) || [])[1];
+  const skip = /^npm error (code |syscall |errno |\d+ (error|notice)$|A complete log|    at )/;
+  const summary = (text.find(line => line.startsWith("npm error") && !skip.test(line)) || text[0] || "")
+    .replace(/^npm error /, "").replace(/- GET \S+ /, "").slice(0, 160);
+  return [code, summary].filter(Boolean).join("，");
+}
+
+// npm pack 存下来的文件名以它输出的为准，这里只认目录里的 tgz。
+const tarballIn = dir => readdirSync(dir).filter(file => file.endsWith(".tgz")).map(file => path.join(dir, file)).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0] ?? null;
+const clearTarballs = dir => { for (const file of readdirSync(dir)) if (file.endsWith(".tgz")) rmSync(path.join(dir, file), { force: true }); };
+
+// 取素材包并装进用户目录。KNOWLEDGE_VIDEO_ASSETS_PACKAGE 指向一个本地的 tarball 时不走网络（离线安装用）；
+// 否则先从 npm 取（可用 KNOWLEDGE_VIDEO_REGISTRY 指定源），取不到再从 GitHub 的发布附件取。
 function download(env) {
   const cache = path.dirname(userCache());
   mkdirSync(cache, { recursive: true });
   const work = mkdtempSync(path.join(cache, "fetch-"));
   try {
     const local = process.env.KNOWLEDGE_VIDEO_ASSETS_PACKAGE;
-    let tarball = local ? path.resolve(local) : path.join(work, PACK.name + "-" + PACK.version + ".tgz");
+    let tarball = local ? path.resolve(local) : null;
     if (!local) {
-      const pack = spawnSync(process.execPath, [npmCli(), "pack", PACK.name + "@" + PACK.version, "--pack-destination", work, "--loglevel", "error", "--fetch-retries", "1", "--fetch-retry-mintimeout", "1000", "--fetch-retry-maxtimeout", "5000", "--fetch-timeout", "20000", ...(process.env.KNOWLEDGE_VIDEO_REGISTRY ? ["--registry", process.env.KNOWLEDGE_VIDEO_REGISTRY] : [])], { cwd: os.homedir(), env, encoding: "utf8", windowsHide: true });
-      if (pack.error || pack.status !== 0 || !existsSync(tarball)) throw Error("npm 没有取到素材包。" + (pack.stderr?.trim() ? "npm 的报错：" + pack.stderr.trim().slice(0, 300) : ""));
+      const failures = [];
+      // 时限：npm 这条路要够下完 24 MB；GitHub 那条直连时多半会被挂起，到点就停。
+      const routes = [
+        { label: "npm", run: () => fetchTarball(PACK.name + "@" + PACK.version, work, env, { registry: process.env.KNOWLEDGE_VIDEO_REGISTRY || null, limit: 150000 }) },
+        { label: "GitHub", run: () => fetchTarball(PACK.release, work, env, { limit: 75000 }) },
+      ];
+      for (const route of routes) {
+        clearTarballs(work);
+        const result = route.run();
+        tarball = result.ok ? tarballIn(work) : null;
+        if (tarball) break;
+        failures.push(route.label + (result.why ? "：" + result.why : ""));
+      }
+      if (!tarball) throw Error("素材包没有取到。" + failures.join("；") + "。");
     }
     const digest = createHash("sha256").update(readFileSync(tarball)).digest("hex");
     if (digest !== PACK.sha256) throw Error("取回来的素材包校验不符（SHA-256 对不上），没有使用。");
@@ -82,6 +130,8 @@ function download(env) {
     return userCache();
   } finally {
     rmSync(work, { recursive: true, force: true });
+    // 没取到就不留下空的素材目录。
+    try { if (!readdirSync(cache).length) rmSync(cache, { recursive: true, force: true }); } catch { /* 目录已经不在了 */ }
   }
 }
 
