@@ -2,7 +2,7 @@
 
 需要 Node.js 22 或更新版本及 npm、包含 H.264 编码器的完整 FFmpeg 与 ffprobe。首次渲染需要联网下载 HyperFrames 的固定版本及浏览器依赖。第一次渲染夜景或带配乐的片子时，还会取回一份约 24 MB 的素材包（随包字体和配乐）：先走你配置的 npm 源，取不到再从 GitHub 的发布附件取，存在用户目录里，只需取一次。取不回时片子照常出，只是夜景用本机字体、不加配乐，联网后运行 `node scripts/assets.mjs` 补上。完全离线的机器，把素材包的 tgz 文件交给使用者，再把环境变量 `KNOWLEDGE_VIDEO_ASSETS_PACKAGE` 指向它。文字编导用你自己的 agent 会话，在 Codex 里实测过。
 
-1. 在准备存放作品的项目目录下创建 `.agents/skills`，将 ZIP 内的整个 `knowledge-video-maker` 文件夹解压到这里。检查 `.agents/skills/knowledge-video-maker/SKILL.md` 能打开。
+1. 在准备存放作品的项目目录下创建 `.agents/skills`，把本仓库的整个 `knowledge-video-maker` 文件夹放到这里：`git clone` 下来后移进来，或下载 ZIP 解压后移进来。检查 `.agents/skills/knowledge-video-maker/SKILL.md` 能打开。
 2. 用你平时的 agent 打开该项目，新建对话，输入下面任意一句，agent 会为每期单独建工程并运行渲染。下面的 `$knowledge-video-maker` 是 Codex 的写法；其他 agent 换成它调用技能的方式，例如直接说「用 knowledge-video-maker 技能」。
 
 > 用 $knowledge-video-maker，把随包的《它在听吗》示例复制到我的工程里，先出样片。
